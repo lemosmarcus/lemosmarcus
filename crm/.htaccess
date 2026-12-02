@@ -1,0 +1,23 @@
+# CRM Marcus Lemos — regras de segurança (Apache / HostGator)
+Options -Indexes
+DirectoryIndex index.php
+
+<IfModule mod_rewrite.c>
+  RewriteEngine On
+  # Força HTTPS
+  RewriteCond %{HTTPS} !=on
+  RewriteCond %{HTTP:X-Forwarded-Proto} !=https
+  RewriteRule ^ https://%{HTTP_HOST}%{REQUEST_URI} [R=301,L]
+  # Bloqueia código, dados e modelos internos
+  RewriteRule ^(app|data|seed)(/|$) - [F,L]
+  RewriteRule ^config\.php$ - [F,L]
+  RewriteRule (^|/)\. - [F,L]
+</IfModule>
+
+<FilesMatch "^(config\.php|.*\.(sqlite|sqlite-wal|sqlite-shm|json|md|txt|bin|eml))$">
+  Require all denied
+</FilesMatch>
+
+<IfModule mod_headers.c>
+  Header always set X-Robots-Tag "noindex, nofollow"
+</IfModule>

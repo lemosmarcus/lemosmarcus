@@ -1,0 +1,291 @@
+/* CRM Marcus Lemos — interações (sem dependências; Sortable/QR via cdnjs quando usados) */
+(function () {
+  'use strict';
+  const $ = (s, el = document) => el.querySelector(s);
+  const $$ = (s, el = document) => Array.from(el.querySelectorAll(s));
+  const CSRF = document.body.dataset.csrf;
+  const API = document.body.dataset.api;
+
+  const norm = (s) => (s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/\s+/g, ' ').trim();
+
+  function toast(msg, err) {
+    const t = $('#toast');
+    if (!t) return alert(msg);
+    t.textContent = msg;
+    t.className = 'toast show' + (err ? ' err' : '');
+    clearTimeout(t._h);
+    t._h = setTimeout(() => (t.className = 'toast'), err ? 6000 : 2800);
+  }
+
+  async function api(action, data) {
+    const res = await fetch(API, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Accept: 'application/json', 'X-CSRF-Token': CSRF },
+      body: JSON.stringify(Object.assign({ action }, data)),
+      credentials: 'same-origin',
+    });
+    let json = {};
+    try { json = await res.json(); } catch (e) { json = { ok: false, error: 'Resposta inválida do servidor (' + res.status + ').' }; }
+    if (!json.ok) throw new Error(json.error || 'Erro ' + res.status);
+    return json;
+  }
+
+  // ---------- Geral ----------
+  const menuBtn = $('[data-menu-toggle]');
+  if (menuBtn) {
+    menuBtn.addEventListener('click', () => {
+      const nav = $('[data-menu]');
+      const open = nav.classList.toggle('open');
+      menuBtn.setAttribute('aria-expanded', open ? 'true' : 'false');
+    });
+  }
+  $$('[data-autosubmit]').forEach((el) => el.addEventListener('change', () => el.form && el.form.submit()));
+  document.addEventListener('submit', (e) => {
+    const f = e.target;
+    const msg = (e.submitter && e.submitter.dataset.confirm) || f.dataset.confirm;
+    if (msg && !confirm(msg)) e.preventDefault();
+  }, true);
+
+  function autogrow(t) { t.style.height = 'auto'; t.style.height = Math.min(t.scrollHeight + 2, 900) + 'px'; }
+  $$('textarea[data-autogrow]').forEach((t) => { autogrow(t); t.addEventListener('input', () => autogrow(t)); });
+
+  const qr = $('#qrcode');
+  if (qr && window.qrcode) {
+    const q = window.qrcode(0, 'M');
+    q.addData(qr.dataset.qr);
+    q.make();
+    qr.innerHTML = q.createSvgTag({ cellSize: 4, margin: 2, scalable: false });
+  }
+
+  // ---------- Kanban ----------
+  const board = $('[data-board]');
+  if (board) {
+    const filter = $('[data-filter-cards]');
+    if (filter) filter.addEventListener('input', () => {
+      const q = norm(filter.value);
+      $$('.kcard', board).forEach((c) => { c.style.display = !q || c.dataset.search.includes(q) ? '' : 'none'; });
+    });
+    const counts = () => $$('.col', board).forEach((col, i) => {
+      const n = $$('.kcard', col).length;
+      $('.count', col).textContent = n;
+      const chip = $('[data-jump="' + i + '"] b');
+      if (chip) chip.textContent = n;
+    });
+    $$('[data-jump]').forEach((b) => b.addEventListener('click', () => {
+      const col = $$('.col', board)[+b.dataset.jump];
+      if (col) board.scrollTo({ left: col.offsetLeft - board.offsetLeft, behavior: 'smooth' });
+    }));
+    if (window.Sortable) {
+      const isTouch = window.matchMedia('(pointer: coarse)').matches;
+      $$('.col-body', board).forEach((body) => {
+        new window.Sortable(body, {
+          group: 'board', animation: 150, delay: isTouch ? 220 : 0, delayOnTouchOnly: true,
+          onEnd: async (ev) => {
+            if (ev.from === ev.to) return;
+            const card = ev.item;
+            const status = ev.to.dataset.stage;
+            card.classList.add('saving');
+            counts();
+            try {
+              const r = await api('move', { tab: board.dataset.tab, row: +card.dataset.row, key: card.dataset.key, status });
+              card.dataset.row = r.row;
+              card.href = card.href.replace(/row=\d+/, 'row=' + r.row);
+              toast('Status atualizado: ' + (status || 'sem status'));
+            } catch (err) {
+              ev.from.insertBefore(card, ev.from.children[ev.oldIndex] || null);
+              counts();
+              toast(err.message, true);
+            } finally {
+              card.classList.remove('saving');
+            }
+          },
+        });
+      });
+    }
+  }
+
+  // ---------- Lista ----------
+  const bulkForm = $('[data-bulk-form]');
+  if (bulkForm) {
+    const rows = $$('tbody tr', bulkForm);
+    const q = $('[data-filter-rows]');
+    const st = $('[data-filter-status]');
+    const visCount = $('[data-visible-count]');
+    const apply = () => {
+      const t = norm(q ? q.value : '');
+      const s = st ? st.value : '';
+      let n = 0;
+      rows.forEach((r) => {
+        const show = (!t || r.dataset.search.includes(t)) && (!s || r.dataset.status === s);
+        r.style.display = show ? '' : 'none';
+        if (show) n++;
+      });
+      if (visCount) visCount.textContent = n;
+    };
+    q && q.addEventListener('input', apply);
+    st && st.addEventListener('change', apply);
+    const bar = $('[data-bulkbar]');
+    const upd = () => {
+      const n = $$('tbody input[type=checkbox]:checked', bulkForm).length;
+      bar.hidden = n === 0;
+      $('[data-selected-count]', bar).textContent = n;
+    };
+    bulkForm.addEventListener('change', upd);
+    const all = $('[data-check-all]');
+    all && all.addEventListener('change', () => {
+      rows.forEach((r) => { if (r.style.display !== 'none') $('input[type=checkbox]', r).checked = all.checked; });
+      upd();
+    });
+  }
+
+  // ---------- Status na ficha do lead ----------
+  const stSel = $('[data-status-select]');
+  if (stSel) {
+    stSel.addEventListener('change', async () => {
+      try {
+        await api('move', { tab: stSel.dataset.tab, row: +stSel.dataset.row, key: stSel.dataset.key, status: stSel.value });
+        toast('Status atualizado na planilha.');
+        setTimeout(() => location.reload(), 600);
+      } catch (e) { toast(e.message, true); }
+    });
+  }
+
+  // ---------- WhatsApp ----------
+  const waTpl = $('[data-wa-template]');
+  if (waTpl) {
+    const ta = $('[data-wa-text]');
+    waTpl.addEventListener('change', () => { ta.value = waTpl.value; autogrow(ta); });
+  }
+  document.addEventListener('click', async (e) => {
+    const a = e.target.closest('[data-wa-open]');
+    if (!a) return;
+    const scope = a.closest('[data-wa-item]') || a.closest('.wa-box') || document;
+    const ta = $('[data-wa-text]', scope);
+    const text = ta ? ta.value.trim() : '';
+    a.href = 'https://wa.me/' + a.dataset.wa + (text ? '?text=' + encodeURIComponent(text) : '');
+    let status = '';
+    const stq = $('[data-wa-status]');
+    if (stq) status = stq.value;
+    else if (waTpl && waTpl.selectedOptions[0]) status = waTpl.selectedOptions[0].dataset.status || '';
+    let tpl = a.dataset.tpl || '';
+    if (!tpl && waTpl && waTpl.value) tpl = waTpl.selectedOptions[0].textContent.trim();
+    const state = $('[data-state]', scope);
+    try {
+      await api('whatsapp', { tab: a.dataset.tab, row: +a.dataset.row, key: a.dataset.key, phone: a.dataset.wa, text, status, template: tpl });
+      if (state) { state.textContent = '✔ Registrado'; state.className = 'mail-state ok'; }
+      const item = a.closest('[data-wa-item]');
+      if (item) item.classList.add('done');
+      toast('WhatsApp aberto e registrado na planilha.');
+    } catch (err) { toast('WhatsApp aberto, mas não registrou: ' + err.message, true); }
+  });
+
+  // ---------- E-mail ----------
+  const compose = $('[data-compose]');
+  if (compose) {
+    const cfg = JSON.parse(compose.dataset.lint || '{}');
+    const banned = (cfg.banned || []).map((w) => w.toLowerCase());
+
+    function lint(mail) {
+      const body = $('[data-body]', mail).value;
+      const subject = $('[data-subject]', mail).value;
+      const out = $('[data-lint-out]', mail);
+      const sig = body.split(/\n\s*Abraço,/)[0];
+      const words = (sig.match(/[\p{L}\p{N}][\p{L}\p{N}'’-]*/gu) || []).length;
+      const tags = [];
+      const pending = (subject + '\n' + body).match(/\[[^\]\n]{1,200}\]/g) || [];
+      if (pending.length) tags.push(['bad', pending.length + ' trecho(s) entre [colchetes] para completar']);
+      if (cfg.max && words > cfg.max) tags.push(['warn', words + ' palavras (máx. ' + cfg.max + ')']);
+      else if (cfg.min && mail.dataset.minWords && words < cfg.min) tags.push(['warn', words + ' palavras (mín. ' + cfg.min + ')']);
+      else tags.push(['good', words + ' palavras']);
+      const low = (subject + ' ' + body).toLowerCase();
+      const hits = banned.filter((w) => w && low.includes(w));
+      if (hits.length) tags.push(['warn', 'Evitar: ' + hits.join(', ')]);
+      const ex = (body.match(/!/g) || []).length;
+      if (ex > 1) tags.push(['warn', ex + ' exclamações']);
+      out.innerHTML = '';
+      tags.forEach(([c, t]) => { const s = document.createElement('span'); s.className = c; s.textContent = t; out.appendChild(s); });
+      mail.dataset.pending = pending.length ? '1' : '';
+    }
+    const mails = $$('[data-mail]', compose);
+    mails.forEach((m) => { lint(m); m.addEventListener('input', () => lint(m)); });
+
+    const opts = () => ({
+      status: ($('[data-opt-status]', compose) || {}).value || '',
+      attachments: $$('[data-opt-att]:checked', compose).map((c) => +c.value),
+    });
+
+    async function submit(mail, mode) {
+      const state = $('[data-state]', mail);
+      if (mail.dataset.done) return true;
+      const to = $('[data-to]', mail).value.trim();
+      if (!to) { state.textContent = 'Sem destinatário'; state.className = 'mail-state err'; return false; }
+      if (mail.dataset.pending) { state.textContent = 'Complete os [colchetes]'; state.className = 'mail-state err'; return false; }
+      state.textContent = mode === 'send' ? 'Enviando…' : 'Criando rascunho…';
+      state.className = 'mail-state busy';
+      const reply = $('[data-reply]', mail);
+      try {
+        await api('email', Object.assign({
+          tab: mail.dataset.tab, row: +mail.dataset.row, key: mail.dataset.key, mode, to,
+          subject: $('[data-subject]', mail).value, body: $('[data-body]', mail).value,
+          reply: reply ? reply.checked : false, template: mail.dataset.tpl,
+        }, opts()));
+        state.textContent = mode === 'send' ? '✔ Enviado' : '✔ Rascunho no Gmail';
+        state.className = 'mail-state ok';
+        mail.dataset.done = '1';
+        mail.classList.add('done');
+        $$('button', mail).forEach((b) => (b.disabled = true));
+        return true;
+      } catch (err) {
+        state.textContent = err.message;
+        state.className = 'mail-state err';
+        return false;
+      }
+    }
+
+    compose.addEventListener('click', async (e) => {
+      const one = e.target.closest('[data-send]');
+      if (one) {
+        const mail = one.closest('[data-mail]');
+        const mode = one.dataset.send;
+        if (mode === 'send' && !confirm('Enviar este e-mail agora?')) return;
+        one.disabled = true;
+        const ok = await submit(mail, mode);
+        if (!ok) one.disabled = false;
+        else toast(mode === 'send' ? 'E-mail enviado e registrado na planilha.' : 'Rascunho salvo no Gmail.');
+        return;
+      }
+      const all = e.target.closest('[data-send-all]');
+      if (all) {
+        const mode = all.dataset.sendAll;
+        const ready = mails.filter((m) => !m.dataset.done);
+        const blocked = ready.filter((m) => m.dataset.pending || !$('[data-to]', m).value.trim()).length;
+        const n = ready.length - blocked;
+        if (!n) return toast('Nenhum e-mail pronto. Complete os [colchetes] e os destinatários.', true);
+        const verb = mode === 'send' ? 'Enviar' : 'Criar como rascunho';
+        if (!confirm(verb + ' ' + n + ' e-mail(s)?' + (blocked ? ' (' + blocked + ' fica(m) de fora por pendência)' : ''))) return;
+        $$('[data-send-all]', compose).forEach((b) => (b.disabled = true));
+        const bar = $('[data-progress]', compose);
+        bar.hidden = false;
+        let done = 0, okN = 0;
+        for (const m of ready) {
+          if (m.dataset.pending || !$('[data-to]', m).value.trim()) { submit(m, mode); done++; continue; }
+          m.scrollIntoView({ behavior: 'smooth', block: 'center' });
+          if (await submit(m, mode)) okN++;
+          done++;
+          $('div', bar).style.width = Math.round((done / ready.length) * 100) + '%';
+          if (mode === 'send' && done < ready.length) await new Promise((r) => setTimeout(r, 3000));
+        }
+        $$('[data-send-all]', compose).forEach((b) => (b.disabled = false));
+        toast(okN + ' de ' + n + ' concluído(s).', okN < n);
+      }
+    });
+  }
+
+  // ---------- Edição de modelo ----------
+  const ch = $('[data-channel]');
+  if (ch) {
+    const upd = () => $$('[data-email-only]').forEach((el) => (el.style.display = ch.value === 'email' ? '' : 'none'));
+    ch.addEventListener('change', upd);
+    upd();
+  }
+})();
