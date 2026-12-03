@@ -316,8 +316,11 @@ function ai_fill_email(array $lead, string $templateCode, string $subject, strin
         throw new AiError('O Gemini devolveu um formato inesperado. Tente de novo.');
     }
     $outSubject = trim((string) ($out['subject'] ?? '')) ?: $subject;
+    $outBody = str_replace("\r\n", "\n", (string) $out['body']);
+    // A saudação do script é "Olá, Nome, tudo bem?": desfaz variações como "Olá, Nome. Tudo bem?"
+    $outBody = preg_replace('/^(\s*Olá,\s*[^,.!?\n]+)[.,!]\s*tudo bem\?/iu', '$1, tudo bem?', $outBody);
     return [
         'subject' => str_replace(["\r", "\n"], ' ', $outSubject),
-        'body'    => str_replace("\r\n", "\n", (string) $out['body']),
+        'body'    => $outBody,
     ];
 }
