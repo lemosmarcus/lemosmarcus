@@ -261,6 +261,64 @@
       attachments: $$('[data-opt-att]:checked', compose).map((c) => +c.value),
     });
 
+    // ---- IA: preenche os [colchetes] ----
+    const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+    async function aiFill(mail, quiet) {
+      const state = $('[data-state]', mail);
+      const btn = $('[data-ai-fill]', mail);
+      const sendBtns = $$('[data-send]', mail);
+      if (mail.dataset.aiBusy) return false;
+      mail.dataset.aiBusy = '1';
+      if (btn) btn.disabled = true;
+      sendBtns.forEach((b) => (b.disabled = true));
+      state.textContent = '✨ A IA está escrevendo…';
+      state.className = 'mail-state busy';
+      let ok = false;
+      for (let attempt = 0; attempt < 2 && !ok; attempt++) {
+        try {
+          const r = await api('ai_fill', {
+            tab: mail.dataset.tab, row: +mail.dataset.row, key: mail.dataset.key, template: mail.dataset.tpl,
+            subject: $('[data-subject]', mail).value, body: $('[data-body]', mail).value,
+          });
+          $('[data-subject]', mail).value = r.subject;
+          const ta = $('[data-body]', mail);
+          ta.value = r.body;
+          autogrow(ta);
+          lint(mail);
+          state.textContent = mail.dataset.pending ? '✨ Preenchido. Complete os [colchetes] que faltam.' : '✨ Preenchido pela IA. Revise antes de enviar.';
+          state.className = 'mail-state ' + (mail.dataset.pending ? 'err' : 'ok');
+          ok = true;
+        } catch (err) {
+          if (attempt === 0 && /Limite gratuito/.test(err.message)) {
+            state.textContent = 'Limite do Gemini; tentando de novo em 30 s…';
+            await sleep(30000);
+            continue;
+          }
+          state.textContent = 'IA: ' + err.message;
+          state.className = 'mail-state err';
+          if (!quiet) toast('IA: ' + err.message, true);
+          break;
+        }
+      }
+      delete mail.dataset.aiBusy;
+      if (btn) btn.disabled = false;
+      sendBtns.forEach((b) => (b.disabled = false));
+      return ok;
+    }
+    compose.addEventListener('click', (e) => {
+      const b = e.target.closest('[data-ai-fill]');
+      if (b) aiFill(b.closest('[data-mail]'), false);
+    });
+    if (compose.dataset.aiAuto) {
+      (async () => {
+        const todo = mails.filter((m) => m.dataset.pending);
+        for (let i = 0; i < todo.length; i++) {
+          await aiFill(todo[i], todo.length > 1);
+          if (i < todo.length - 1) await sleep(4000);
+        }
+      })();
+    }
+
     // Confere antes de pedir confirmação, para o aviso não passar despercebido.
     function precheck(mail) {
       lint(mail);

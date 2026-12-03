@@ -2,3 +2,4 @@ config.php
 data/
 seed/modelos.json
 seed/ajustes.json
+seed/ia_prompt.txt

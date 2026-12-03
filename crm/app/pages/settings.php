@@ -52,6 +52,31 @@ if (is_post()) {
             set_setting('google_account_email', '');
             flash('success', 'Conta Google desconectada.');
             break;
+        case 'ai':
+            $key = trim((string) ($_POST['gemini_key'] ?? ''));
+            if ($key !== '') {
+                set_secret_setting('gemini_api_key', $key);
+            }
+            set_setting('ai_autofill', !empty($_POST['ai_autofill']) ? '1' : '0');
+            $prompt = str_replace("\r\n", "\n", (string) ($_POST['ai_prompt'] ?? ''));
+            $seed = is_file(CRM_ROOT . '/seed/ia_prompt.txt') ? (string) file_get_contents(CRM_ROOT . '/seed/ia_prompt.txt') : '';
+            set_setting('ai_prompt', trim($prompt) === trim($seed) ? '' : $prompt);
+            if ((string) secret_setting('gemini_api_key') !== '') {
+                try {
+                    $model = gemini_setup();
+                    flash('success', 'IA salva e testada. Modelo em uso: ' . preg_replace('#^models/#', '', $model) . '.');
+                } catch (AiError $e) {
+                    flash('error', 'Chave salva, mas o teste falhou: ' . $e->getMessage());
+                }
+            } else {
+                flash('success', 'Ajustes da IA salvos.');
+            }
+            break;
+        case 'ai_remove':
+            set_secret_setting('gemini_api_key', null);
+            set_setting('gemini_model', '');
+            flash('success', 'Chave do Gemini removida.');
+            break;
         case 'reminders_run':
             $n = send_due_reminders();
             flash('success', $n ? "Lembretes enviados: $n." : 'Nenhum lembrete vencido para enviar.');
@@ -214,8 +239,27 @@ layout_start('Configurações', ['active' => 'settings']);
     <div><button class="btn" type="submit">Salvar</button></div>
   </form>
 </section>
+<section class="card" id="ia">
+  <h2>6. IA para preencher os [colchetes] (Gemini, gratuito)</h2>
+  <p class="small">Ao abrir um e-mail, o CRM manda para o Gemini o modelo escolhido, o prompt do seu script de tom de voz e os dados do lead na planilha, e recebe o texto com os colchetes preenchidos (caso da seção 9 pelo perfil, frases sobre a empresa ou o evento). Você revisa e envia. O que não estiver na planilha, como valor ou nome de quem indicou, continua entre colchetes para você completar.</p>
+  <p class="small">Chave gratuita: entre em <b>aistudio.google.com/apikey</b> com uma conta Google, clique em <b>Criar chave de API</b> e cole aqui. Na camada gratuita, o Google pode usar o conteúdo enviado para melhorar os produtos dele.</p>
+  <form method="post" class="stack">
+    <?= csrf_field() ?><input type="hidden" name="action" value="ai">
+    <label>Chave da API do Gemini <?= secret_setting('gemini_api_key') ? '<span class="muted small">(salva' . (setting('gemini_model') ? '; modelo ' . e(preg_replace('#^models/#', '', (string) setting('gemini_model'))) : '') . '; deixe em branco para manter)</span>' : '' ?>
+      <input name="gemini_key" type="password" autocomplete="off" placeholder="AIza…"></label>
+    <label class="check"><input type="checkbox" name="ai_autofill" value="1" <?= ai_autofill() ? 'checked' : '' ?>> Preencher automaticamente ao abrir um e-mail</label>
+    <details><summary class="small">Prompt do script (seção 6), enviado em toda geração</summary>
+      <textarea name="ai_prompt" rows="16" data-autogrow><?= e(ai_prompt()) ?></textarea>
+    </details>
+    <div class="row-actions"><button class="btn" type="submit">Salvar e testar</button></div>
+  </form>
+  <?php if (secret_setting('gemini_api_key')): ?>
+  <form method="post" class="inline" data-confirm="Remover a chave do Gemini?"><?= csrf_field() ?><button class="btn btn-danger btn-sm" name="action" value="ai_remove">Remover chave</button></form>
+  <?php endif; ?>
+</section>
+
 <section class="card">
-  <h2>6. Lembretes de follow-up</h2>
+  <h2>7. Lembretes de follow-up</h2>
   <p class="small">Os avisos saem por e-mail, pelo Gmail conectado, para o e-mail de quem vai fazer o follow-up. Para saírem no horário certo, crie uma tarefa no <b>cPanel &gt; Cron Jobs</b> (gratuito), com a frequência “a cada 15 minutos” (<code>*/15 * * * *</code>) e este comando:</p>
   <p><code class="secret">/usr/local/bin/php -q <?= e(CRM_ROOT) ?>/cron.php &gt;/dev/null 2&gt;&amp;1</code></p>
   <?php $cronAt = (int) setting('reminders_cron_at', '0'); ?>

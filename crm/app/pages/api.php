@@ -96,6 +96,17 @@ switch ($action) {
         json_out(['ok' => true, 'sent' => $send]);
     }
 
+    case 'ai_fill': {
+        $lead = api_lead($in);
+        @set_time_limit(120);
+        try {
+            $out = ai_fill_email($lead, (string) ($in['template'] ?? ''), (string) ($in['subject'] ?? ''), (string) ($in['body'] ?? ''));
+        } catch (AiError $e) {
+            json_out(['ok' => false, 'error' => $e->getMessage(), 'retry' => $e->getCode() === 429], 502);
+        }
+        json_out(['ok' => true] + $out);
+    }
+
     case 'whatsapp': {
         $lead = api_lead($in);
         $tpl = trim((string) ($in['template'] ?? ''));

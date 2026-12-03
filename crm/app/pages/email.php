@@ -37,10 +37,10 @@ layout_start('E-mail', ['active' => 'list', 'tab' => $tab]);
       <?php foreach ($tpls as $t): ?><option value="<?= (int) $t['id'] ?>" <?= $tpl && $t['id'] == $tpl['id'] ? 'selected' : '' ?>><?= e(($t['code'] ? $t['code'] . '. ' : '') . $t['name']) ?></option><?php endforeach; ?>
     </select>
   </label>
-  <p class="small muted">Trocar de modelo refaz os textos abaixo. Edite cada e-mail antes de enviar: o script pede uma frase específica para cada pessoa.</p>
+  <p class="small muted">Trocar de modelo refaz os textos abaixo.<?php if (ai_configured()): ?> A IA preenche os [colchetes] com base no script e na planilha; revise antes de enviar.<?php elseif (is_admin()): ?> Para os [colchetes] serem preenchidos sozinhos, cadastre a chave do Gemini em <a href="<?= e(url('settings')) ?>#ia">Configurações</a>.<?php endif; ?></p>
 </form>
 
-<div class="compose" data-compose data-lint='<?= e(json_encode($lint, JSON_UNESCAPED_UNICODE)) ?>'>
+<div class="compose" data-compose data-ai="<?= ai_configured() ? '1' : '' ?>" data-ai-auto="<?= ai_configured() && ai_autofill() ? '1' : '' ?>" data-lint='<?= e(json_encode($lint, JSON_UNESCAPED_UNICODE)) ?>'>
   <div class="card compose-opts">
     <label>Depois de enviar, mudar status para
       <select data-opt-status>
@@ -85,6 +85,7 @@ layout_start('E-mail', ['active' => 'list', 'tab' => $tab]);
       <label class="check"><input type="checkbox" data-reply <?= $reply ? 'checked' : '' ?>> Responder na mesma conversa do último e-mail (<?= e($last['subject'] ?? '') ?>)</label>
     <?php endif; ?>
     <div class="lint" data-lint-out></div>
+    <?php if (ai_configured()): ?><button class="btn btn-sm" type="button" data-ai-fill>✨ Preencher [colchetes] com IA</button><?php endif; ?>
     <?php if (!$bulk): ?>
     <div class="row-actions">
       <button class="btn" type="button" data-send="draft">Salvar rascunho no Gmail</button>
