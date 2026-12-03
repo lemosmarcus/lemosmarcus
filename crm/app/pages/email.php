@@ -22,7 +22,7 @@ $lint = lint_config();
 $bulk = count($leads) > 1;
 $withEmail = count(array_filter($leads, fn($l) => $l['emails']));
 
-layout_start('E-mail', ['active' => 'list', 'tab' => $tab]);
+layout_start('E-mail', ['active' => 'list', 'tab' => $tab, 'main_class' => 'container container-mail']);
 ?>
 <p class="crumbs"><a href="<?= e($bulk ? url('list', ['tab' => $tab]) : url('lead', ['tab' => $tab, 'row' => $leads[0]['row']])) ?>">← Voltar</a></p>
 <h1><?= $bulk ? 'E-mail em massa (' . count($leads) . ')' : 'E-mail para ' . e($leads[0]['title']) ?></h1>
@@ -87,12 +87,12 @@ layout_start('E-mail', ['active' => 'list', 'tab' => $tab]);
       <h2><a href="<?= e(url('lead', ['tab' => $tab, 'row' => $l['row']])) ?>" target="_blank"><?= e($l['title']) ?></a></h2>
       <span class="mail-state" data-state></span>
     </header>
-    <?php $ctx = array_filter([
-        'Contato' => $l['contact'],
-        'Status' => $l['status'],
-        'Última ação' => $l['last_action'],
-    ] + array_intersect_key($l['fields'], array_flip(['Gatilho / histórico', 'Como abordar', 'O que fazem', 'Observações', 'Como oferecer a palestra', 'Área / decisor a procurar']))); ?>
-    <details class="ctx"><summary>Contexto do lead</summary><dl><?php foreach ($ctx as $k => $v): if (trim((string) $v) === '') continue; ?><dt><?= e($k) ?></dt><dd><?= nl2br(e($v)) ?></dd><?php endforeach; ?></dl></details>
+    <div class="mail-grid">
+    <details class="ctx" <?= count($leads) <= 3 ? 'open' : '' ?>><summary>Sobre o lead</summary>
+      <dl><?php foreach (lead_context($l) as $k => $v): ?><dt><?= e($k) ?></dt><dd><?= linkify_text($v) ?></dd><?php endforeach; ?></dl>
+      <p class="small"><a href="<?= e(url('lead', ['tab' => $tab, 'row' => $l['row']])) ?>" target="_blank">Abrir ficha completa e histórico ↗</a></p>
+    </details>
+    <div class="mail-main">
     <label>Para<input data-to value="<?= e(implode(', ', $l['emails'])) ?>" placeholder="email@empresa.com"></label>
     <label>Assunto<input data-subject value="<?= e($subject) ?>"></label>
     <label>Mensagem<textarea data-body rows="14" data-autogrow><?= e($body) ?></textarea></label>
@@ -116,6 +116,8 @@ layout_start('E-mail', ['active' => 'list', 'tab' => $tab]);
       <button class="btn btn-primary" type="button" data-send="send">Enviar agora</button>
     </div>
     <?php endif; ?>
+    </div>
+    </div>
   </article>
   <?php endforeach; ?>
 

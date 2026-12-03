@@ -181,7 +181,8 @@ tr.inactive td { opacity: .55; }
 .mail.done { opacity: .7; }
 .ctx { background: #f9fafb; border: 1px solid var(--line); border-radius: 9px; padding: 8px 12px; font-size: .86rem; }
 .ctx summary { cursor: pointer; font-weight: 600; }
-.ctx dl { display: grid; grid-template-columns: 150px 1fr; gap: 4px 12px; margin: 8px 0 0; }
+.ctx dl { display: grid; grid-template-columns: 150px 1fr; gap: 6px 12px; margin: 8px 0 0; }
+.ctx dd { overflow-wrap: anywhere; white-space: normal; }
 .ctx dt { color: var(--muted); }
 .ctx dd { margin: 0; }
 .lint { display: flex; flex-wrap: wrap; gap: 6px; font-size: .8rem; }
@@ -299,3 +300,13 @@ body.bare { background: radial-gradient(1200px 600px at 10% -10%, #1d3f73 0%, va
 .case-pick { display: grid; gap: 4px; margin: 6px 0; }
 .case-pick select { max-width: 100%; }
 .case-off { opacity: .6; }
+
+.container-mail { max-width: 1320px; }
+.mail-grid { display: grid; gap: 12px; }
+.mail-main { display: grid; gap: 10px; min-width: 0; }
+@media (min-width: 1000px) {
+  .mail-grid { grid-template-columns: minmax(0, 1fr) 360px; align-items: start; }
+  .mail-grid > .ctx { order: 2; max-height: 85vh; overflow: auto; }
+  .mail-grid > .ctx dl { grid-template-columns: 1fr; gap: 2px; }
+  .mail-grid > .ctx dt { margin-top: 6px; font-size: .78rem; text-transform: none; }
+}

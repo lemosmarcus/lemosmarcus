@@ -165,12 +165,12 @@ function rules_fill(array $lead, string $templateCode, string $subject, string $
         if ($isInstruction && str_starts_with($n, '[duas ou tres frases')) {
             $hints = [];
             foreach ($lead['fields'] as $h => $v) {
-                if (trim((string) $v) !== '' && preg_match('/gatilho|historico|como abordar|evento|tema|observa|o que fazem|publico/', norm((string) $h))) {
+                if (trim((string) $v) !== '' && preg_match('/gatilho|historico|como abordar|evento|tema|observa|o que fazem|publico|sobre a empresa|assuntos|programas|clientes|curadoria|ultima edicao/', norm((string) $h))) {
                     $hints[] = trim((string) $v);
                 }
             }
             $out[] = '[Escreva 2 ou 3 frases específicas sobre a pessoa ou o evento'
-                . ($hints ? '. Da planilha: ' . mb_strimwidth(implode('; ', $hints), 0, 400, '…') : '') . ']';
+                . ($hints ? '. Da planilha: ' . mb_strimwidth(implode('; ', $hints), 0, 500, '…') : '') . ']';
             continue;
         }
         if ($isInstruction && str_starts_with($n, '[cite o evento ou cliente')) {
@@ -195,4 +195,58 @@ function rules_fill(array $lead, string $templateCode, string $subject, string $
 
     $body = preg_replace("/\n{3,}/", "\n\n", $body);
     return ['subject' => $subject, 'body' => $body, 'note' => implode(' · ', $notes), 'case_id' => $caseId, 'case_text' => $caseText];
+}
+
+/**
+ * Informações do lead para consulta na hora de escrever: todas as colunas
+ * preenchidas da planilha (inclusive as que forem criadas depois), na ordem
+ * mais útil, sem os dados de contato que já aparecem no e-mail.
+ */
+function lead_context(array $lead): array
+{
+    $skip = '/^(e-?mail|celular|telefone|whatsapp|fonte|incluido em|encontrado em|data do envio|origem na lista|como obter o contato|buscar pessoa)/';
+    $order = ['sobre a empresa', 'o que fazem', 'tipo', 'evento', 'inicio', 'fim', 'situacao da data', 'ultima edicao', 'local',
+        'publico', 'assuntos', 'programas', 'clientes', 'curadoria', 'organizador', 'gatilho', 'situacao', 'como abordar',
+        'como oferecer', 'observa', 'area', 'cargo', 'cidade', 'uf', 'linkedin'];
+    $rank = function (string $h) use ($order): int {
+        $n = norm($h);
+        foreach ($order as $i => $p) {
+            if (str_starts_with($n, $p)) {
+                return $i;
+            }
+        }
+        return 50; // colunas novas e desconhecidas: antes de cidade e LinkedIn
+    };
+    $out = [];
+    foreach (['Contato' => $lead['contact'] ?? '', 'Status' => $lead['status'] ?? '', 'Última ação' => $lead['last_action'] ?? ''] as $k => $v) {
+        if (trim((string) $v) !== '') {
+            $out[$k] = trim((string) $v);
+        }
+    }
+    $rest = [];
+    $first = true;
+    foreach ($lead['fields'] as $h => $v) {
+        $v = trim((string) $v);
+        if ($first) { $first = false; continue; } // 1ª coluna = nome, já está no título
+        if ($v === '' || isset($out[$h]) || in_array($v, $out, true) || preg_match($skip, norm((string) $h))) {
+            continue;
+        }
+        $rest[] = [$rank((string) $h), count($rest), (string) $h, $v];
+    }
+    usort($rest, fn($a, $b) => [$a[0], $a[1]] <=> [$b[0], $b[1]]);
+    foreach ($rest as $r) {
+        $out[$r[2]] = $r[3];
+    }
+    return $out;
+}
+
+/** Texto com quebras de linha e links clicáveis (já escapado). */
+function linkify_text(string $v): string
+{
+    $html = nl2br(e($v));
+    return preg_replace_callback('~https?://[^\s<]+~', function ($m) {
+        $url = html_entity_decode($m[0], ENT_QUOTES, 'UTF-8');
+        $label = mb_strimwidth(preg_replace('~^https?://(www\.)?~', '', $url), 0, 48, '…');
+        return '<a href="' . e($url) . '" target="_blank" rel="noopener">' . e($label) . '</a>';
+    }, $html);
 }
