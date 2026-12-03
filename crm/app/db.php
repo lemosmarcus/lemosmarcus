@@ -125,6 +125,7 @@ function migrate(PDO $pdo): void
             CREATE INDEX idx_reminders_due ON reminders(done_at, due_at);
             CREATE INDEX idx_reminders_lead ON reminders(tab, row_key);
         SQL,
+        3 => 'SELECT 1;',
     ];
     foreach ($migrations as $v => $sql) {
         if ($v > $version) {
@@ -134,6 +135,9 @@ function migrate(PDO $pdo): void
             $pdo->commit();
             if ($v === 1) {
                 seed_defaults($pdo);
+            }
+            if ($v === 3) {
+                update_script_texts($pdo);
             }
         }
     }
@@ -192,5 +196,34 @@ function seed_defaults(PDO $pdo): void
             $t['channel'] ?? 'email', $t['code'] ?? null, $t['name'], $t['subject'] ?? null, $t['body'],
             $t['set_status'] ?? null, (int) ($t['reply_in_thread'] ?? 0), $i, date('Y-m-d H:i:s'),
         ]);
+    }
+}
+
+/**
+ * Atualiza modelos e prompt já instalados com o texto novo do script
+ * (abertura em dois parágrafos e Caso 1 revisado). Só troca trechos que
+ * ainda estão exatamente como no original, preservando edições feitas no CRM.
+ */
+function update_script_texts(PDO $pdo): void
+{
+    $f = CRM_ROOT . '/seed/atualizacoes.json'; // fora do Git
+    $all = is_file($f) ? (json_decode((string) file_get_contents($f), true) ?: []) : [];
+    $pairs = $all['v3'] ?? [];
+    if (!$pairs) {
+        return;
+    }
+    $up = $pdo->prepare('UPDATE templates SET body = ? WHERE id = ?');
+    foreach ($pdo->query('SELECT id, body FROM templates')->fetchAll() as $t) {
+        $body = strtr((string) $t['body'], $pairs);
+        if ($body !== $t['body']) {
+            $up->execute([$body, $t['id']]);
+        }
+    }
+    $prompt = $pdo->query("SELECT v FROM settings WHERE k = 'ai_prompt'")->fetchColumn();
+    if (is_string($prompt) && $prompt !== '') {
+        $new = strtr($prompt, $pairs);
+        if ($new !== $prompt) {
+            $pdo->prepare("UPDATE settings SET v = ? WHERE k = 'ai_prompt'")->execute([$new]);
+        }
     }
 }
