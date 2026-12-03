@@ -40,6 +40,14 @@ if (is_post()) {
         } else {
             flash('info', 'Nenhuma alteração para salvar.');
         }
+    } elseif ($action === 'delete_lead') {
+        if (!is_admin()) {
+            flash('error', 'Só administradores podem excluir leads.');
+        } else {
+            delete_lead($lead);
+            flash('success', '"' . $lead['title'] . '" foi excluído da planilha.');
+            redirect(url('board', ['tab' => $tab]));
+        }
     } elseif ($action === 'remind') {
         $date = (string) ($_POST['date'] ?? '');
         $time = (string) ($_POST['time'] ?? '') ?: '09:00';
@@ -220,6 +228,12 @@ layout_start($lead['title'], ['active' => 'board', 'tab' => $tab]);
       <div class="sticky-save"><button class="btn btn-primary" type="submit">Salvar na planilha</button>
         <a class="small" target="_blank" rel="noopener" href="https://docs.google.com/spreadsheets/d/<?= e(spreadsheet_id()) ?>/edit">Abrir planilha ↗</a></div>
     </form>
+    <?php if (is_admin()): ?>
+    <form method="post" class="danger-zone" data-confirm="Excluir “<?= e($lead['title']) ?>”? A linha será apagada da planilha do Google e não dá para desfazer pelo CRM (no Google Sheets, Arquivo > Histórico de versões recupera).">
+      <?= csrf_field() ?><input type="hidden" name="action" value="delete_lead">
+      <button class="btn btn-danger btn-sm" type="submit">Excluir lead</button>
+    </form>
+    <?php endif; ?>
   </section>
 
   <section class="card">

@@ -251,6 +251,17 @@ function update_lead(string $tab, int $row, string $key, array $changes): array
     return make_lead($tab, $real, trim((string) ($data[0] ?? '')), $data);
 }
 
+/** Exclui o lead: apaga a linha na planilha e os lembretes dele. O histórico do CRM fica guardado. */
+function delete_lead(array $lead): void
+{
+    $real = locate_row($lead['tab'], $lead['row'], $lead['key']);
+    sheets_delete_row($lead['tab'], $real);
+    db()->prepare('DELETE FROM reminders WHERE tab = ? AND row_key = ?')->execute([$lead['tab'], $lead['key']]);
+    log_activity($lead['tab'], $lead['key'], $real, 'delete', 'Excluiu o lead "' . $lead['title'] . '" (linha ' . $real . ' da planilha)',
+        ['cells' => $lead['cells']]);
+    sync_sheet(true);
+}
+
 function col_index(string $letters): int
 {
     $n = 0;

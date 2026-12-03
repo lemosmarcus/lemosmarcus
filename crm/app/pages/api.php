@@ -96,6 +96,15 @@ switch ($action) {
         json_out(['ok' => true, 'sent' => $send]);
     }
 
+    case 'delete_lead': {
+        if (!is_admin()) {
+            json_out(['ok' => false, 'error' => 'Só administradores podem excluir leads.'], 403);
+        }
+        $lead = api_lead($in);
+        delete_lead($lead);
+        json_out(['ok' => true, 'row' => $lead['row']]);
+    }
+
     case 'ai_fill': {
         $lead = api_lead($in);
         @set_time_limit(120);

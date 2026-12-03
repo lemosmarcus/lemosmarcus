@@ -129,11 +129,36 @@
       const col = $$('.col', board)[+b.dataset.jump];
       if (col) board.scrollTo({ left: col.offsetLeft - board.offsetLeft, behavior: 'smooth' });
     }));
+    board.addEventListener('click', async (e) => {
+      const del = e.target.closest('[data-card-delete]');
+      if (!del) return;
+      e.preventDefault();
+      e.stopPropagation();
+      const card = del.closest('.kcard');
+      const title = $('strong', card).textContent;
+      if (!confirm('Excluir “' + title + '”? A linha será apagada da planilha do Google e não dá para desfazer pelo CRM (no Google Sheets, Arquivo > Histórico de versões recupera).')) return;
+      card.classList.add('saving');
+      try {
+        await api('delete_lead', { tab: board.dataset.tab, row: +card.dataset.row, key: card.dataset.key });
+        const gone = +card.dataset.row;
+        card.remove();
+        // as linhas de baixo sobem uma posição na planilha
+        $$('.kcard', board).forEach((c) => {
+          const r = +c.dataset.row;
+          if (r > gone) { c.dataset.row = r - 1; c.href = c.href.replace(/row=\d+/, 'row=' + (r - 1)); }
+        });
+        counts();
+        toast('“' + title + '” excluído da planilha.');
+      } catch (err) {
+        card.classList.remove('saving');
+        toast(err.message, true);
+      }
+    });
     if (window.Sortable) {
       const isTouch = window.matchMedia('(pointer: coarse)').matches;
       $$('.col-body', board).forEach((body) => {
         new window.Sortable(body, {
-          group: 'board', animation: 150, delay: isTouch ? 220 : 0, delayOnTouchOnly: true,
+          group: 'board', animation: 150, filter: '[data-card-delete]', preventOnFilter: false, delay: isTouch ? 220 : 0, delayOnTouchOnly: true,
           onEnd: async (ev) => {
             if (ev.from === ev.to) return;
             const card = ev.item;

@@ -298,6 +298,38 @@ function sheets_write_cells(string $tab, array $cells): void
         ['valueInputOption' => 'RAW', 'data' => $data]);
 }
 
+/** ID numérico (gid) de uma aba, necessário para apagar linhas. */
+function sheets_tab_id(string $tab): int
+{
+    $d = google_api('GET', 'https://sheets.googleapis.com/v4/spreadsheets/' . rawurlencode(spreadsheet_id())
+        . '?fields=sheets.properties(sheetId,title)');
+    foreach ($d['sheets'] ?? [] as $s) {
+        if (($s['properties']['title'] ?? '') === $tab) {
+            return (int) $s['properties']['sheetId'];
+        }
+    }
+    throw new GoogleError('Aba "' . $tab . '" não encontrada na planilha.');
+}
+
+/** Apaga a linha inteira (as de baixo sobem). $row começa em 1 (linha 1 = cabeçalho). */
+function sheets_delete_row(string $tab, int $row): void
+{
+    if ($row < 2) {
+        throw new GoogleError('Não é possível apagar a linha de cabeçalho.');
+    }
+    if (google_mock()) {
+        $d = mock_load();
+        array_splice($d['tabs'][$tab], $row - 1, 1);
+        mock_save($d);
+        return;
+    }
+    google_api('POST', 'https://sheets.googleapis.com/v4/spreadsheets/' . rawurlencode(spreadsheet_id()) . ':batchUpdate', [
+        'requests' => [['deleteDimension' => ['range' => [
+            'sheetId' => sheets_tab_id($tab), 'dimension' => 'ROWS', 'startIndex' => $row - 1, 'endIndex' => $row,
+        ]]]],
+    ]);
+}
+
 /** Acrescenta uma linha ao final da aba. Retorna o número da nova linha. */
 function sheets_append_row(string $tab, array $values): int
 {

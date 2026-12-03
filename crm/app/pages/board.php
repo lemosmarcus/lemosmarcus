@@ -63,6 +63,7 @@ if ($noStatus) {
           <?php if ($l['city']): ?><span class="kc-meta"><?= e($l['city']) ?></span><?php endif; ?>
           <?php if (isset($reminderMap[$l['key']])): $rd = $reminderMap[$l['key']]; ?><span class="kc-remind <?= $rd <= date('Y-m-d H:i') ? 'late' : '' ?>">⏰ Follow-up <?= e(format_due($rd)) ?></span><?php endif; ?>
           <?php if ($l['last_action']): ?><span class="kc-last"><?= e(mb_strimwidth($l['last_action'], 0, 90, '…')) ?></span><?php endif; ?>
+          <?php if (is_admin()): ?><button type="button" class="kc-del" data-card-delete title="Excluir lead" aria-label="Excluir <?= e($l['title']) ?>">🗑</button><?php endif; ?>
           <span class="kc-icons">
             <?php if ($l['emails']): ?><span class="pill" title="Tem e-mail">E-mail</span><?php endif; ?>
             <?php if ($l['phones']): ?><span class="pill pill-wa" title="Tem telefone">WhatsApp</span><?php endif; ?>
