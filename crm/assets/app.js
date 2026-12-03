@@ -430,6 +430,7 @@
           tab: mail.dataset.tab, row: +mail.dataset.row, key: mail.dataset.key, mode, to,
           subject: $('[data-subject]', mail).value, body: $('[data-body]', mail).value,
           reply: reply ? reply.checked : false, template: mail.dataset.tpl,
+          save_email: !!($('[data-save-email]', mail) || {}).checked,
         }, opts()));
         state.textContent = mode === 'send' ? '✔ Enviado' : '✔ Rascunho no Gmail';
         state.className = 'mail-state ok';

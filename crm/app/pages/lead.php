@@ -118,11 +118,11 @@ layout_start($lead['title'], ['active' => 'board', 'tab' => $tab]);
 <div class="lead-grid">
   <section class="card actions-card">
     <h2>Ações</h2>
+    <a class="btn btn-primary block" href="<?= e(url('email', ['tab' => $tab, 'rows' => [$lead['row']]])) ?>">✉ Escrever e-mail</a>
     <?php if ($lead['emails']): ?>
-      <a class="btn btn-primary block" href="<?= e(url('email', ['tab' => $tab, 'rows' => [$lead['row']]])) ?>">✉ Escrever e-mail</a>
       <p class="small muted"><?= e(implode(', ', $lead['emails'])) ?></p>
     <?php else: ?>
-      <p class="small muted">Sem e-mail cadastrado.</p>
+      <p class="small muted">Sem e-mail na planilha: digite o endereço na tela do e-mail.</p>
     <?php endif; ?>
 
     <?php if ($lead['phones']): ?>

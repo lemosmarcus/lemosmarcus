@@ -93,7 +93,19 @@ switch ($action) {
         } else {
             log_activity($lead['tab'], $lead['key'], $lead['row'], 'draft', 'Rascunho criado no Gmail' . ($tpl !== '' ? ' (modelo ' . $tpl . ')' : ''), $detail);
         }
-        json_out(['ok' => true, 'sent' => $send]);
+        $saved = false;
+        if (!empty($in['save_email']) && !$lead['emails'] && ($cols = tab_roles($lead['tab'])['email'])) {
+            try {
+                $header = tab_headers($lead['tab'])[$cols[0]] ?? null;
+                if ($header !== null) {
+                    update_lead($lead['tab'], (int) $lead['row'], (string) $lead['key'], [$header => implode(', ', $to)]);
+                    $saved = true;
+                }
+            } catch (Throwable $ex) {
+                // o e-mail já saiu; só não gravou o endereço
+            }
+        }
+        json_out(['ok' => true, 'sent' => $send, 'saved_email' => $saved]);
     }
 
     case 'delete_lead': {

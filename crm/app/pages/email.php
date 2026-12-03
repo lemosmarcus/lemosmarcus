@@ -27,7 +27,7 @@ layout_start('E-mail', ['active' => 'list', 'tab' => $tab, 'main_class' => 'cont
 <p class="crumbs"><a href="<?= e($bulk ? url('list', ['tab' => $tab]) : url('lead', ['tab' => $tab, 'row' => $leads[0]['row']])) ?>">← Voltar</a></p>
 <h1><?= $bulk ? 'E-mail em massa (' . count($leads) . ')' : 'E-mail para ' . e($leads[0]['title']) ?></h1>
 <?php if (!google_connected()): ?><div class="flash flash-error">A conta Google não está conectada. Peça ao administrador.</div><?php endif; ?>
-<?php if ($withEmail < count($leads)): ?><div class="flash flash-info"><?= count($leads) - $withEmail ?> registro(s) sem e-mail: preencha o destinatário à mão ou ele será ignorado.</div><?php endif; ?>
+<?php if ($withEmail < count($leads)): ?><div class="flash flash-info"><?= $bulk ? (count($leads) - $withEmail) . ' registro(s) sem e-mail na planilha: digite o destinatário no campo "Para" (os que ficarem em branco serão pulados).' : 'Este lead não tem e-mail na planilha: digite o destinatário no campo "Para".' ?></div><?php endif; ?>
 
 <form class="card compose-top" method="get" action="<?= e(url()) ?>index.php">
   <input type="hidden" name="p" value="email"><input type="hidden" name="tab" value="<?= e($tab) ?>">
@@ -93,7 +93,10 @@ layout_start('E-mail', ['active' => 'list', 'tab' => $tab, 'main_class' => 'cont
       <p class="small"><a href="<?= e(url('lead', ['tab' => $tab, 'row' => $l['row']])) ?>" target="_blank">Abrir ficha completa e histórico ↗</a></p>
     </details>
     <div class="mail-main">
-    <label>Para<input data-to value="<?= e(implode(', ', $l['emails'])) ?>" placeholder="email@empresa.com"></label>
+    <label>Para<input data-to type="text" inputmode="email" autocomplete="off" value="<?= e(implode(', ', $l['emails'])) ?>" placeholder="email@empresa.com"></label>
+    <?php if (!$l['emails'] && ($emailCols = tab_roles($tab)['email'])): ?>
+      <label class="check small"><input type="checkbox" data-save-email checked> Gravar o endereço digitado na coluna “<?= e(tab_headers($tab)[$emailCols[0]] ?? 'E-mail') ?>” da planilha</label>
+    <?php endif; ?>
     <label>Assunto<input data-subject value="<?= e($subject) ?>"></label>
     <label>Mensagem<textarea data-body rows="14" data-autogrow><?= e($body) ?></textarea></label>
     <?php if ($last): ?>
