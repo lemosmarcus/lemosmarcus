@@ -30,10 +30,10 @@ if (is_post()) {
     } elseif ($act === 'forget') {
         forget_devices((int) $u['id']);
         flash('success', 'Todos os dispositivos confiáveis foram esquecidos. O código será pedido no próximo login.');
-    } elseif ($act === 'disable_2fa' && setting('require_2fa', '1') !== '1') {
+    } elseif ($act === 'disable_2fa') {
         db()->prepare('UPDATE users SET totp_secret = NULL, totp_enabled = 0, recovery_codes = NULL WHERE id = ?')->execute([$u['id']]);
         forget_devices((int) $u['id']);
-        flash('success', 'Verificação em duas etapas desativada.');
+        flash('success', 'App autenticador desativado. O código continua chegando por e-mail.');
     }
     redirect(url('account'));
 }
@@ -61,16 +61,19 @@ layout_start('Minha conta', ['active' => 'account']);
 
 <section class="card">
   <h2>Verificação em duas etapas</h2>
+  <p>Ao entrar num dispositivo novo, o CRM envia um <b>código por e-mail</b> para <?= e($u['email']) ?>. No mesmo dispositivo, ele só pede de novo depois de <?= (int) setting('trust_days', '30') ?> dias.</p>
+  <h3 class="small">Alternativa: app autenticador (opcional)</h3>
   <?php if ($u['totp_enabled']): ?>
-    <p>✔ Ativa. O código é pedido em dispositivos novos e a cada <?= (int) setting('trust_days', '30') ?> dias.</p>
+    <p class="small">✔ Ativo. Se o e-mail estiver indisponível, você pode entrar com o app ou com um código de recuperação.</p>
     <?php if ($codes): ?><p>Novos códigos de recuperação (os anteriores deixaram de valer):</p><div class="codes"><?php foreach ($codes as $c): ?><code><?= e($c) ?></code><?php endforeach; ?></div><?php endif; ?>
     <div class="row-actions">
-      <form method="post" class="inline"><?= csrf_field() ?><button class="btn" name="action" value="codes" data-confirm="Gerar novos códigos de recuperação?">Gerar novos códigos de recuperação</button></form>
-      <a class="btn" href="<?= e(url('twofa_setup')) ?>">Trocar de celular</a>
-      <?php if (setting('require_2fa', '1') !== '1'): ?><form method="post" class="inline"><?= csrf_field() ?><button class="btn btn-danger" name="action" value="disable_2fa">Desativar</button></form><?php endif; ?>
+      <form method="post" class="inline"><?= csrf_field() ?><button class="btn btn-sm" name="action" value="codes" data-confirm="Gerar novos códigos de recuperação?">Novos códigos de recuperação</button></form>
+      <a class="btn btn-sm" href="<?= e(url('twofa_setup')) ?>">Trocar de celular</a>
+      <form method="post" class="inline"><?= csrf_field() ?><button class="btn btn-sm btn-danger" name="action" value="disable_2fa" data-confirm="Desativar o app autenticador?">Desativar app</button></form>
     </div>
   <?php else: ?>
-    <p>Desativada.</p><a class="btn btn-primary" href="<?= e(url('twofa_setup')) ?>">Ativar</a>
+    <p class="small muted">Útil como plano B se a conta Google do CRM for desconectada.</p>
+    <a class="btn btn-sm" href="<?= e(url('twofa_setup')) ?>">Ativar app autenticador</a>
   <?php endif; ?>
 </section>
 

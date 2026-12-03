@@ -3,11 +3,12 @@ declare(strict_types=1);
 require_once CRM_APP . '/views/layout.php';
 
 // Ativação do 2FA: no primeiro login (usuário pendente) ou pela página Minha conta.
-$u = current_user() ?: pending_user();
+// Ativação opcional do app autenticador, a partir de Minha conta.
+$u = current_user();
 if (!$u) {
     redirect(url('login'));
 }
-$fromAccount = (bool) current_user();
+$fromAccount = true;
 if (empty($_SESSION['totp_setup_secret'])) {
     $_SESSION['totp_setup_secret'] = totp_new_secret();
 }
@@ -26,12 +27,6 @@ if (is_post()) {
         forget_devices((int) $u['id']);
         unset($_SESSION['totp_setup_secret']);
         $codes = generate_recovery_codes((int) $u['id']);
-        if (!$fromAccount) {
-            complete_login((int) $u['id']);
-        }
-        if (!empty($_POST['trust'])) {
-            remember_device((int) $u['id']);
-        }
     }
 }
 
@@ -39,12 +34,12 @@ layout_start('Ativar verificação em duas etapas', ['bare' => !$fromAccount, 'm
 ?>
 <div class="auth-card wide">
   <?php if ($codes): ?>
-    <h1>Pronto, verificação ativada</h1>
+    <h1>Pronto, app autenticador ativado</h1>
     <p>Guarde estes <b>códigos de recuperação</b> num lugar seguro (por exemplo, no gerenciador de senhas). Cada um funciona uma vez, caso você perca o celular.</p>
     <div class="codes"><?php foreach ($codes as $c): ?><code><?= e($c) ?></code><?php endforeach; ?></div>
     <p><a class="btn btn-primary" href="<?= e(url('board')) ?>">Continuar para o CRM</a></p>
   <?php else: ?>
-    <h1>Ative a verificação em duas etapas</h1>
+    <h1>Ativar app autenticador</h1>
     <ol class="steps">
       <li>Instale um app autenticador no celular (Google Authenticator, Microsoft Authenticator, Authy ou 1Password).</li>
       <li>No app, toque em <b>adicionar</b> e leia o QR code abaixo. Se preferir, digite a chave manualmente.</li>
@@ -58,7 +53,6 @@ layout_start('Ativar verificação em duas etapas', ['bare' => !$fromAccount, 'm
     <form method="post" class="stack">
       <?= csrf_field() ?>
       <label>Código de 6 dígitos<input name="code" required inputmode="numeric" autocomplete="one-time-code" maxlength="7" class="code-input"></label>
-      <label class="check"><input type="checkbox" name="trust" value="1" checked> Confiar neste dispositivo por <?= (int) setting('trust_days', '30') ?> dias</label>
       <button class="btn btn-primary" type="submit">Ativar</button>
     </form>
   <?php endif; ?>

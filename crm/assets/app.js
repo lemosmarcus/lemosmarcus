@@ -192,7 +192,7 @@
       const sig = body.split(/\n\s*Abraço,/)[0];
       const words = (sig.match(/[\p{L}\p{N}][\p{L}\p{N}'’-]*/gu) || []).length;
       const tags = [];
-      const pending = (subject + '\n' + body).match(/\[[^\]\n]{1,200}\]/g) || [];
+      const pending = (subject + '\n' + body).match(/\[[^\]\n]{1,1500}\]/g) || [];
       if (pending.length) tags.push(['bad', pending.length + ' trecho(s) entre [colchetes] para completar']);
       if (cfg.max && words > cfg.max) tags.push(['warn', words + ' palavras (máx. ' + cfg.max + ')']);
       else if (cfg.min && mail.dataset.minWords && words < cfg.min) tags.push(['warn', words + ' palavras (mín. ' + cfg.min + ')']);

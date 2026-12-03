@@ -77,7 +77,7 @@ if (is_post()) {
             case 'reset_2fa':
                 db()->prepare('UPDATE users SET totp_secret = NULL, totp_enabled = 0, recovery_codes = NULL WHERE id = ?')->execute([$id]);
                 forget_devices($id);
-                flash('success', 'Verificação em duas etapas zerada. No próximo login, ' . $target['name'] . ' cadastra o app de novo.');
+                flash('success', 'App autenticador de ' . $target['name'] . ' desativado.');
                 break;
         }
     }
@@ -112,12 +112,12 @@ layout_start('Usuários', ['active' => 'users']);
           <select name="role" data-autosubmit aria-label="Perfil"><option value="admin" <?= $u['role'] === 'admin' ? 'selected' : '' ?>>Admin</option><option value="comercial" <?= $u['role'] === 'comercial' ? 'selected' : '' ?>>Comercial</option></select>
         </form>
       </td>
-      <td><?= $u['totp_enabled'] ? '✔ ativa' : '<span class="muted">pendente</span>' ?></td>
+      <td>E-mail<?= $u['totp_enabled'] ? ' + app' : '' ?></td>
       <td class="small"><?= $u['last_login'] ? e(date('d/m/Y H:i', strtotime($u['last_login']))) : '—' ?></td>
       <td class="nowrap">
         <form method="post" class="inline"><?= csrf_field() ?><input type="hidden" name="id" value="<?= (int) $u['id'] ?>">
           <button class="btn btn-sm" name="action" value="reset_pw" data-confirm="Gerar nova senha provisória?">Nova senha</button>
-          <?php if ($u['totp_enabled']): ?><button class="btn btn-sm" name="action" value="reset_2fa" data-confirm="Zerar a verificação em duas etapas deste usuário?">Zerar 2 etapas</button><?php endif; ?>
+          <?php if ($u['totp_enabled']): ?><button class="btn btn-sm" name="action" value="reset_2fa" data-confirm="Desativar o app autenticador deste usuário? O código por e-mail continua valendo.">Zerar app autenticador</button><?php endif; ?>
           <?php if ((int) $u['id'] !== (int) $me['id']): ?><button class="btn btn-sm" name="action" value="toggle"><?= $u['active'] ? 'Desativar' : 'Reativar' ?></button><?php endif; ?>
         </form>
       </td>

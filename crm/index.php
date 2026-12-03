@@ -8,7 +8,7 @@ start_session();
 
 $page = preg_replace('/[^a-z_]/', '', (string) ($_GET['p'] ?? ''));
 
-$public = ['login', 'twofa', 'twofa_setup', 'setup'];
+$public = ['login', 'twofa', 'setup'];
 $routes = [
     'setup', 'login', 'twofa', 'twofa_setup', 'logout',
     'board', 'list', 'lead', 'new', 'email', 'whatsapp',

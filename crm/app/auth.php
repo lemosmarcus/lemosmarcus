@@ -146,24 +146,86 @@ function attempt_login(string $email, string $password): string
     }
     clear_failures($email);
 
-    if ((int) $u['totp_enabled']) {
-        if (trusted_device_valid((int) $u['id'])) {
-            complete_login((int) $u['id']);
-            return 'ok';
-        }
-        session_regenerate_id(true);
-        $_SESSION['pending_uid'] = (int) $u['id'];
-        $_SESSION['pending_at'] = time();
+    $uid = (int) $u['id'];
+    $needs2fa = setting('require_2fa', '1') === '1' || (int) $u['totp_enabled'] === 1;
+    if (!$needs2fa || trusted_device_valid($uid)) {
+        complete_login($uid);
+        return 'ok';
+    }
+    session_regenerate_id(true);
+    $_SESSION['pending_uid'] = $uid;
+    $_SESSION['pending_at'] = time();
+
+    // 1ª opção: código por e-mail (enviado pelo Gmail conectado)
+    if (send_login_code($u)) {
         return '2fa';
     }
-    if (setting('require_2fa', '1') === '1') {
-        session_regenerate_id(true);
-        $_SESSION['pending_uid'] = (int) $u['id'];
-        $_SESSION['pending_at'] = time();
-        return '2fa_setup';
+    // 2ª opção: app autenticador, para quem o ativou
+    if ((int) $u['totp_enabled']) {
+        $_SESSION['twofa_mode'] = 'app';
+        return '2fa';
     }
-    complete_login((int) $u['id']);
-    return 'ok';
+    // Sem como enviar o código: só o administrador entra, para poder
+    // conectar (ou reconectar) a conta Google em Configurações.
+    if ($u['role'] === 'admin') {
+        complete_login($uid);
+        flash('error', 'Verificação por e-mail indisponível: a conta Google não está conectada. Conecte em Configurações.');
+        return 'ok';
+    }
+    unset($_SESSION['pending_uid'], $_SESSION['pending_at']);
+    return 'Não foi possível enviar o código de acesso por e-mail. Avise o administrador do CRM.';
+}
+
+const LOGIN_CODE_TTL = 600;
+
+/** Gera e envia por e-mail um código de 6 dígitos. Retorna false se não deu para enviar. */
+function send_login_code(array $u): bool
+{
+    if (!google_connected() || sender_email() === '') {
+        return false;
+    }
+    $code = str_pad((string) random_int(0, 999999), 6, '0', STR_PAD_LEFT);
+    $body = "Olá, " . first_name((string) $u['name']) . ".\n\n"
+        . "Seu código de acesso ao CRM é: $code\n\n"
+        . "Ele vale por 10 minutos. Se não foi você que tentou entrar, ignore este e-mail e troque a sua senha.\n\n"
+        . "CRM Marcus Lemos";
+    try {
+        $mime = build_mime('CRM Marcus Lemos', sender_email(), [$u['email']], 'Código de acesso ao CRM: ' . $code, $body);
+        gmail_submit($mime, true);
+    } catch (Throwable $e) {
+        error_log('CRM: falha ao enviar código de acesso: ' . $e->getMessage());
+        return false;
+    }
+    $_SESSION['twofa_mode'] = 'email';
+    $_SESSION['login_code'] = [
+        'hash'     => password_hash($code, PASSWORD_DEFAULT),
+        'expires'  => time() + LOGIN_CODE_TTL,
+        'tries'    => 0,
+        'sent_at'  => time(),
+    ];
+    return true;
+}
+
+/** Confere o código de e-mail (máx. 5 tentativas por código). */
+function verify_login_code(string $code): bool
+{
+    $c = $_SESSION['login_code'] ?? null;
+    if (!$c || time() > $c['expires'] || $c['tries'] >= 5) {
+        return false;
+    }
+    $_SESSION['login_code']['tries']++;
+    $code = preg_replace('/\D/', '', $code);
+    if (strlen($code) === 6 && password_verify($code, $c['hash'])) {
+        unset($_SESSION['login_code']);
+        return true;
+    }
+    return false;
+}
+
+function mask_email(string $email): string
+{
+    [$user, $domain] = array_pad(explode('@', $email, 2), 2, '');
+    return mb_substr($user, 0, 2) . str_repeat('•', max(1, mb_strlen($user) - 2)) . '@' . $domain;
 }
 
 function pending_user(): ?array
@@ -181,7 +243,8 @@ function pending_user(): ?array
 function complete_login(int $uid): void
 {
     session_regenerate_id(true);
-    unset($_SESSION['pending_uid'], $_SESSION['pending_at'], $_SESSION['totp_setup_secret']);
+    unset($_SESSION['pending_uid'], $_SESSION['pending_at'], $_SESSION['totp_setup_secret'],
+        $_SESSION['login_code'], $_SESSION['twofa_mode']);
     $_SESSION['uid'] = $uid;
     $_SESSION['csrf'] = bin2hex(random_bytes(32));
     db()->prepare('UPDATE users SET last_login = ? WHERE id = ?')->execute([date('Y-m-d H:i:s'), $uid]);

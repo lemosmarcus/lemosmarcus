@@ -175,7 +175,7 @@ layout_start('Configurações', ['active' => 'settings']);
   <h2>5. Segurança</h2>
   <form method="post" class="grid2">
     <?= csrf_field() ?><input type="hidden" name="action" value="security">
-    <label class="check"><input type="checkbox" name="require_2fa" value="1" <?= setting('require_2fa', '1') === '1' ? 'checked' : '' ?>> Exigir verificação em duas etapas de todos os usuários</label>
+    <label class="check"><input type="checkbox" name="require_2fa" value="1" <?= setting('require_2fa', '1') === '1' ? 'checked' : '' ?>> Exigir código por e-mail ao entrar em um dispositivo novo (verificação em duas etapas)</label>
     <label>Dias sem pedir o código no mesmo dispositivo<input type="number" name="trust_days" min="1" max="90" value="<?= e(setting('trust_days', '30')) ?>"></label>
     <div><button class="btn" type="submit">Salvar</button></div>
   </form>
