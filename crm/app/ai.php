@@ -39,7 +39,7 @@ function ai_prompt(): string
         . ', em português do Brasil, em primeira pessoa, com tom cordial, sem jargão comercial e sem pressão.';
 }
 
-function gemini_request(string $method, string $path, ?array $body = null): array
+function gemini_request(string $method, string $path, ?array $body = null, int $timeout = 20): array
 {
     $key = (string) secret_setting('gemini_api_key');
     if ($key === '') {
@@ -48,9 +48,11 @@ function gemini_request(string $method, string $path, ?array $body = null): arra
     try {
         [$status, $resp] = http_request($method, GEMINI_API . $path,
             ['Content-Type: application/json', 'x-goog-api-key: ' . $key],
-            $body === null ? null : json_encode($body, JSON_UNESCAPED_UNICODE));
+            $body === null ? null : json_encode($body, JSON_UNESCAPED_UNICODE), $timeout);
     } catch (GoogleError $e) {
-        throw new AiError('Não foi possível falar com o Gemini: ' . $e->getMessage());
+        $timedOut = stripos($e->getMessage(), 'timed out') !== false || stripos($e->getMessage(), 'timeout') !== false;
+        throw new AiError($timedOut ? 'O Gemini demorou demais para responder.' : 'Não foi possível falar com o Gemini: ' . $e->getMessage(),
+            $timedOut ? 408 : 0);
     }
     $data = json_decode($resp, true) ?: [];
     if ($status >= 400) {
@@ -114,6 +116,18 @@ function gemini_setup(): string
     return gemini_models()[0];
 }
 
+/** Desliga ou reduz o "raciocínio" dos modelos que pensam antes de responder: deixa a resposta bem mais rápida. */
+function gemini_thinking_config(string $model): ?array
+{
+    if (preg_match('/gemini-2\.5-flash/i', $model)) {
+        return ['thinkingBudget' => 0];
+    }
+    if (preg_match('/gemini-([3-9])/i', $model)) {
+        return ['thinkingLevel' => 'low'];
+    }
+    return null;
+}
+
 function gemini_generate(string $system, string $user): string
 {
     $payload = [
@@ -125,10 +139,28 @@ function gemini_generate(string $system, string $user): string
     $lastError = null;
     $refreshed = false;
     $models = gemini_models();
-    // Tenta até 4 modelos: se um estiver sobrecarregado (503/500) ou sem cota (429), passa para o próximo.
-    for ($i = 0; $i < count($models) && $i < 4; $i++) {
+    $deadline = time() + 50; // a hospedagem costuma encerrar requisições longas
+    // Tenta até 3 modelos: se um estiver sobrecarregado (503/500), lento ou sem cota (429), passa para o próximo.
+    for ($i = 0; $i < count($models) && $i < 3; $i++) {
+        $left = $deadline - time();
+        if ($left < 8) {
+            break;
+        }
+        $req = $payload;
+        $think = gemini_thinking_config($models[$i]);
+        if ($think) {
+            $req['generationConfig']['thinkingConfig'] = $think;
+        }
         try {
-            $data = gemini_request('POST', $models[$i] . ':generateContent', $payload);
+            try {
+                $data = gemini_request('POST', $models[$i] . ':generateContent', $req, min(30, $left));
+            } catch (AiError $e) {
+                if ($think && $e->getCode() === 400 && stripos($e->getMessage(), 'think') !== false) {
+                    $data = gemini_request('POST', $models[$i] . ':generateContent', $payload, max(8, min(30, $deadline - time())));
+                } else {
+                    throw $e;
+                }
+            }
             if ($i > 0) {
                 set_setting('gemini_model', $models[$i]);
             }
@@ -144,17 +176,19 @@ function gemini_generate(string $system, string $user): string
                 $i = -1;
                 continue;
             }
-            if (!in_array($code, [429, 500, 503, 504, 404], true)) {
+            if (!in_array($code, [408, 429, 500, 503, 504, 404], true)) {
                 throw $e;
             }
-            usleep(800000);
+            usleep(500000);
         }
     }
     if ($data === null) {
         $code = $lastError ? $lastError->getCode() : 0;
-        throw new AiError($code === 429
-            ? 'Limite gratuito do Gemini atingido no momento. Aguarde um minuto e tente de novo.'
-            : 'O Gemini está sobrecarregado agora (erro ' . $code . '). Tente de novo em alguns instantes.', $code === 429 ? 429 : 503);
+        throw new AiError(match ($code) {
+            429 => 'Limite gratuito do Gemini atingido no momento. Aguarde um minuto e tente de novo.',
+            408 => 'O Gemini demorou demais para responder. Tente de novo em alguns instantes.',
+            default => 'O Gemini está sobrecarregado agora (erro ' . $code . '). Tente de novo em alguns instantes.',
+        }, $code === 429 ? 429 : 503);
     }
     $text = '';
     foreach ($data['candidates'][0]['content']['parts'] ?? [] as $part) {

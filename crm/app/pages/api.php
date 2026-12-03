@@ -99,6 +99,7 @@ switch ($action) {
     case 'ai_fill': {
         $lead = api_lead($in);
         @set_time_limit(120);
+        session_write_close(); // não trava as outras abas do CRM enquanto a IA escreve
         try {
             $out = ai_fill_email($lead, (string) ($in['template'] ?? ''), (string) ($in['subject'] ?? ''), (string) ($in['body'] ?? ''));
         } catch (AiError $e) {

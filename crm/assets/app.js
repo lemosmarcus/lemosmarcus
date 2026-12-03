@@ -21,13 +21,21 @@
   // Por isso os dados viajam codificados em base64 e o servidor decodifica.
   function b64(str) { return btoa(unescape(encodeURIComponent(str))); }
 
-  async function api(action, data) {
-    const res = await fetch(API, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', Accept: 'application/json', 'X-CSRF-Token': CSRF },
-      body: JSON.stringify({ _enc: b64(JSON.stringify(Object.assign({ action }, data))) }),
-      credentials: 'same-origin',
-    });
+  async function api(action, data, timeoutMs) {
+    const ctrl = window.AbortController ? new AbortController() : null;
+    const timer = ctrl ? setTimeout(() => ctrl.abort(), timeoutMs || 60000) : null;
+    let res;
+    try {
+      res = await fetch(API, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Accept: 'application/json', 'X-CSRF-Token': CSRF },
+        body: JSON.stringify({ _enc: b64(JSON.stringify(Object.assign({ action }, data))) }),
+        credentials: 'same-origin',
+        signal: ctrl ? ctrl.signal : undefined,
+      });
+    } catch (e) {
+      throw new Error(e.name === 'AbortError' ? 'O servidor demorou demais para responder.' : 'Falha de conexão com o servidor.');
+    } finally { if (timer) clearTimeout(timer); }
     let json = {};
     try { json = await res.json(); } catch (e) { json = { ok: false, error: 'Resposta inválida do servidor (' + res.status + ').' }; }
     if (!json.ok) throw new Error(json.error || 'Erro ' + res.status);
@@ -271,15 +279,19 @@
       mail.dataset.aiBusy = '1';
       if (btn) btn.disabled = true;
       sendBtns.forEach((b) => (b.disabled = true));
-      state.textContent = '✨ A IA está escrevendo…';
+      const t0 = Date.now();
       state.className = 'mail-state busy';
+      let waitMsg = '';
+      const tick = () => { state.textContent = (waitMsg || '✨ A IA está escrevendo…') + ' ' + Math.round((Date.now() - t0) / 1000) + ' s'; };
+      tick();
+      const ticker = setInterval(tick, 1000);
       let ok = false;
       for (let attempt = 0; attempt < 2 && !ok; attempt++) {
         try {
           const r = await api('ai_fill', {
             tab: mail.dataset.tab, row: +mail.dataset.row, key: mail.dataset.key, template: mail.dataset.tpl,
             subject: $('[data-subject]', mail).value, body: $('[data-body]', mail).value,
-          });
+          }, 75000);
           $('[data-subject]', mail).value = r.subject;
           const ta = $('[data-body]', mail);
           ta.value = r.body;
@@ -289,9 +301,10 @@
           state.className = 'mail-state ' + (mail.dataset.pending ? 'err' : 'ok');
           ok = true;
         } catch (err) {
-          if (attempt === 0 && /Limite gratuito|sobrecarregado/.test(err.message)) {
-            state.textContent = 'Gemini ocupado; tentando de novo em 20 s…';
-            await sleep(20000);
+          if (attempt === 0 && /Limite gratuito|sobrecarregado|demorou/.test(err.message)) {
+            waitMsg = 'Gemini ocupado; tentando de novo…';
+            await sleep(15000);
+            waitMsg = '';
             continue;
           }
           state.textContent = 'IA: ' + err.message;
@@ -300,6 +313,7 @@
           break;
         }
       }
+      clearInterval(ticker);
       delete mail.dataset.aiBusy;
       if (btn) btn.disabled = false;
       sendBtns.forEach((b) => (b.disabled = false));

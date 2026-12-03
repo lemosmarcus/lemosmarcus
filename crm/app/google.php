@@ -55,13 +55,13 @@ function google_auth_url(): string
     ]);
 }
 
-function http_request(string $method, string $url, array $headers = [], ?string $body = null): array
+function http_request(string $method, string $url, array $headers = [], ?string $body = null, int $timeout = 60): array
 {
     $ch = curl_init($url);
     curl_setopt_array($ch, [
         CURLOPT_CUSTOMREQUEST  => $method,
         CURLOPT_RETURNTRANSFER => true,
-        CURLOPT_TIMEOUT        => 60,
+        CURLOPT_TIMEOUT        => $timeout,
         CURLOPT_CONNECTTIMEOUT => 15,
         CURLOPT_HTTPHEADER     => $headers,
     ]);
