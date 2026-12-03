@@ -37,7 +37,7 @@ layout_start('E-mail', ['active' => 'list', 'tab' => $tab]);
       <?php foreach ($tpls as $t): ?><option value="<?= (int) $t['id'] ?>" <?= $tpl && $t['id'] == $tpl['id'] ? 'selected' : '' ?>><?= e(($t['code'] ? $t['code'] . '. ' : '') . $t['name']) ?></option><?php endforeach; ?>
     </select>
   </label>
-  <p class="small muted">Trocar de modelo refaz os textos abaixo.<?php if (ai_configured()): ?> A IA preenche os [colchetes] com base no script e na planilha; revise antes de enviar.<?php elseif (is_admin()): ?> Para os [colchetes] serem preenchidos sozinhos, cadastre a chave do Gemini em <a href="<?= e(url('settings')) ?>#ia">Configurações</a>.<?php endif; ?></p>
+  <p class="small muted">Trocar de modelo refaz os textos abaixo. O CRM já insere o caso da seção 9 pelo perfil do lead e tira os trechos opcionais.<?php if (ai_configured()): ?> A IA tenta completar o que faltar; se ela não responder, complete à mão.<?php elseif (is_admin()): ?> Para os [colchetes] serem preenchidos sozinhos, cadastre a chave do Gemini em <a href="<?= e(url('settings')) ?>#ia">Configurações</a>.<?php endif; ?></p>
 </form>
 
 <div class="compose" data-compose data-ai="<?= ai_configured() ? '1' : '' ?>" data-ai-auto="<?= ai_configured() && ai_autofill() ? '1' : '' ?>" data-lint='<?= e(json_encode($lint, JSON_UNESCAPED_UNICODE)) ?>'>
@@ -62,6 +62,11 @@ layout_start('E-mail', ['active' => 'list', 'tab' => $tab]);
       $last = last_email_sent($tab, $l['key']);
       $subject = $tpl ? render_template((string) $tpl['subject'], $vars) : '';
       $body = $tpl ? render_template((string) $tpl['body'], $vars) : '';
+      $ruleNote = '';
+      if ($tpl) {
+          $filled = rules_fill($l, (string) ($tpl['code'] ?? ''), $subject, $body);
+          [$subject, $body, $ruleNote] = [$filled['subject'], $filled['body'], $filled['note']];
+      }
       $reply = $last && $tpl && (int) $tpl['reply_in_thread'] === 1;
       if ($reply) {
           $subject = 'Re: ' . preg_replace('/^(re:\s*)+/i', '', (string) ($last['subject'] ?? $subject));
@@ -85,6 +90,7 @@ layout_start('E-mail', ['active' => 'list', 'tab' => $tab]);
       <label class="check"><input type="checkbox" data-reply <?= $reply ? 'checked' : '' ?>> Responder na mesma conversa do último e-mail (<?= e($last['subject'] ?? '') ?>)</label>
     <?php endif; ?>
     <div class="lint" data-lint-out></div>
+    <?php if ($ruleNote !== ''): ?><p class="small muted rule-note"><?= e($ruleNote) ?>. Para trocar, edite o parágrafo do caso.</p><?php endif; ?>
     <?php if (ai_configured()): ?><button class="btn btn-sm" type="button" data-ai-fill>✨ Preencher [colchetes] com IA</button><?php endif; ?>
     <?php if (!$bulk): ?>
     <div class="row-actions">

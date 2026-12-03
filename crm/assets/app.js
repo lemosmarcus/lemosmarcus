@@ -332,7 +332,8 @@
             waitMsg = '';
             continue;
           }
-          state.textContent = 'IA: ' + err.message;
+          state.textContent = 'IA indisponível agora: complete os [colchetes] à mão.';
+          state.title = err.message;
           state.className = 'mail-state err';
           if (!quiet) toast('IA: ' + err.message, true);
           break;
@@ -352,7 +353,7 @@
       (async () => {
         const todo = mails.filter((m) => m.dataset.pending);
         for (let i = 0; i < todo.length; i++) {
-          await aiFill(todo[i], todo.length > 1);
+          await aiFill(todo[i], true);
           if (i < todo.length - 1) await sleep(4000);
         }
       })();

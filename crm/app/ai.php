@@ -233,12 +233,15 @@ function gemini_generate(string $system, string $user): string
             $lastError = $e;
             $code = $e->getCode();
             $tried[] = short_model($models[$i]) . ': ' . ai_error_label($code);
-            if ($code === 404 && !$refreshed) {
-                // a lista ficou velha (modelo saiu de linha): atualiza e recomeça
-                set_setting('gemini_models', '');
-                $models = gemini_models();
-                $refreshed = true;
-                $i = -1;
+            if ($code === 404) {
+                // modelo saiu de linha: tira da lista e segue para o próximo, mantendo a ordem do teste
+                array_splice($models, $i, 1);
+                set_setting('gemini_models', json_encode($models));
+                $i--;
+                if (!$models) {
+                    set_setting('gemini_models', '');
+                    break;
+                }
                 continue;
             }
             if (!in_array($code, [408, 429, 500, 503, 504, 404], true)) {
@@ -249,8 +252,7 @@ function gemini_generate(string $system, string $user): string
     }
     if ($data === null) {
         $code = $lastError ? $lastError->getCode() : 0;
-        throw new AiError('Nenhum modelo do Gemini respondeu agora (' . implode('; ', $tried) . '). '
-            . ($code === 429 ? 'Aguarde um minuto e tente de novo.' : 'Tente de novo em alguns instantes ou use "Testar modelos" em Configurações.'),
+        throw new AiError('O Gemini não respondeu agora (' . implode('; ', $tried) . '). Complete os [colchetes] à mão ou tente de novo mais tarde.',
             $code === 429 ? 429 : 503);
     }
     $text = '';
