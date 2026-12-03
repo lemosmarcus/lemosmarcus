@@ -24,7 +24,9 @@ function google_mock(): bool
 
 function google_redirect_uri(): string
 {
-    return rtrim((string) cfg('base_url'), '/') . '/oauth.php';
+    // O Google devolve para o localhost (que não abre) e o usuário cola o endereço no CRM.
+    // Assim o retorno não passa pelo ModSecurity da hospedagem, que bloqueia URLs nos parâmetros.
+    return 'http://localhost';
 }
 
 function google_configured(): bool

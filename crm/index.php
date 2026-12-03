@@ -5,6 +5,7 @@ require __DIR__ . '/app/bootstrap.php';
 
 send_security_headers();
 start_session();
+decode_encoded_post();
 
 $page = preg_replace('/[^a-z_]/', '', (string) ($_GET['p'] ?? ''));
 

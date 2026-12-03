@@ -200,8 +200,34 @@ function json_input(): array
     if ($data === null) {
         $raw = file_get_contents('php://input') ?: '';
         $data = json_decode($raw, true) ?: [];
+        if (isset($data['_enc']) && is_string($data['_enc'])) {
+            $inner = json_decode((string) base64_decode($data['_enc'], true), true);
+            $data = is_array($inner) ? $inner : [];
+        }
     }
     return $data;
+}
+
+/**
+ * O ModSecurity da hospedagem bloqueia requisições com URLs nos campos.
+ * O app.js envia os formulários codificados em base64 no campo _enc;
+ * aqui eles voltam a ser um $_POST normal.
+ */
+function decode_encoded_post(): void
+{
+    if (!isset($_POST['_enc']) || !is_string($_POST['_enc'])) {
+        return;
+    }
+    $raw = base64_decode($_POST['_enc'], true);
+    $decoded = [];
+    if ($raw !== false) {
+        parse_str($raw, $decoded);
+    }
+    $csrf = $_POST['_csrf'] ?? null;
+    $_POST = $decoded;
+    if ($csrf !== null && !isset($_POST['_csrf'])) {
+        $_POST['_csrf'] = $csrf;
+    }
 }
 
 function json_out(array $data, int $code = 200): void

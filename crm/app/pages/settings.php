@@ -24,6 +24,28 @@ if (is_post()) {
             }
             redirect(google_auth_url());
             // no break
+        case 'finish_oauth':
+            $pasted = trim((string) ($_POST['callback_url'] ?? ''));
+            $q = [];
+            parse_str((string) (parse_url($pasted, PHP_URL_QUERY) ?? ''), $q);
+            $state = (string) ($q['state'] ?? '');
+            if (!empty($q['error'])) {
+                flash('error', 'Autorização cancelada no Google: ' . (string) $q['error']);
+                break;
+            }
+            if ($state === '' || empty($q['code'])) {
+                flash('error', 'Não encontrei o código no endereço colado. Copie o endereço inteiro da aba que abriu (começa com http://localhost).');
+                break;
+            }
+            if (!hash_equals((string) ($_SESSION['oauth_state'] ?? ''), $state)) {
+                flash('error', 'Esse endereço não corresponde à última tentativa de conexão. Clique em Conectar de novo e cole o endereço novo.');
+                break;
+            }
+            unset($_SESSION['oauth_state']);
+            google_exchange_code((string) $q['code']);
+            set_setting('last_sync', '0');
+            flash('success', 'Conta Google conectada' . (setting('google_account_email') ? ': ' . setting('google_account_email') : '') . '.');
+            break;
         case 'disconnect':
             set_secret_setting('google_refresh_token', null);
             set_secret_setting('google_access_token', null);
@@ -102,7 +124,7 @@ layout_start('Configurações', ['active' => 'settings']);
 <section class="card">
   <h2>1. Google (planilha e Gmail)</h2>
   <?php if (google_mock()): ?><div class="flash flash-info">Modo de demonstração: usando dados de exemplo, sem Google.</div><?php endif; ?>
-  <p class="small muted">Crie um cliente OAuth do tipo “Aplicativo da Web” no Google Cloud e cadastre este endereço como URI de redirecionamento autorizado:</p>
+  <p class="small muted">Crie um cliente OAuth do tipo “Aplicativo da Web” no Google Cloud e cadastre exatamente este endereço como URI de redirecionamento autorizado:</p>
   <p><code class="secret"><?= e(google_redirect_uri()) ?></code></p>
   <form method="post" class="stack">
     <?= csrf_field() ?><input type="hidden" name="action" value="google">
@@ -115,13 +137,21 @@ layout_start('Configurações', ['active' => 'settings']);
     <?php if (google_connected()): ?>
       <span class="ok-dot">Conectado<?= setting('google_account_email') ? ' como <b>' . e(setting('google_account_email')) . '</b>' : '' ?></span>
       <form method="post" class="inline"><?= csrf_field() ?><button class="btn" name="action" value="sync">↻ Sincronizar agora</button></form>
-      <form method="post" class="inline"><?= csrf_field() ?><button class="btn" name="action" value="connect">Reconectar</button></form>
+      <form method="post" class="inline" target="_blank"><?= csrf_field() ?><button class="btn" name="action" value="connect">Reconectar</button></form>
       <form method="post" class="inline" data-confirm="Desconectar a conta Google?"><?= csrf_field() ?><button class="btn btn-danger" name="action" value="disconnect">Desconectar</button></form>
     <?php else: ?>
-      <form method="post" class="inline"><?= csrf_field() ?><button class="btn btn-primary" name="action" value="connect">Conectar conta Google</button></form>
+      <form method="post" class="inline" target="_blank"><?= csrf_field() ?><button class="btn btn-primary" name="action" value="connect">Conectar conta Google</button></form>
       <span class="small muted">Entre com a conta que envia os e-mails e que pode editar a planilha.</span>
     <?php endif; ?>
   </div>
+  <?php if (google_configured()): ?>
+  <form method="post" class="stack oauth-finish">
+    <?= csrf_field() ?><input type="hidden" name="action" value="finish_oauth">
+    <p class="small"><b>Concluir a conexão:</b> depois de autorizar, o Google abre uma aba com o endereço <code>http://localhost/?state=…</code> e a mensagem “não é possível acessar esse site”. Isso é esperado. Copie o endereço inteiro dessa aba, cole aqui e clique em Concluir.</p>
+    <label>Endereço da aba do Google<input name="callback_url" autocomplete="off" placeholder="http://localhost/?state=…&amp;code=…" required></label>
+    <button class="btn btn-primary" type="submit">Concluir conexão</button>
+  </form>
+  <?php endif; ?>
 </section>
 
 <section class="card">

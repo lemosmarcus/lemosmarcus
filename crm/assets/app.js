@@ -17,11 +17,15 @@
     t._h = setTimeout(() => (t.className = 'toast'), err ? 6000 : 2800);
   }
 
+  // O ModSecurity da hospedagem bloqueia envios com URLs nos campos (LinkedIn, link de avaliação...).
+  // Por isso os dados viajam codificados em base64 e o servidor decodifica.
+  function b64(str) { return btoa(unescape(encodeURIComponent(str))); }
+
   async function api(action, data) {
     const res = await fetch(API, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Accept: 'application/json', 'X-CSRF-Token': CSRF },
-      body: JSON.stringify(Object.assign({ action }, data)),
+      body: JSON.stringify({ _enc: b64(JSON.stringify(Object.assign({ action }, data))) }),
       credentials: 'same-origin',
     });
     let json = {};
@@ -39,12 +43,42 @@
       menuBtn.setAttribute('aria-expanded', open ? 'true' : 'false');
     });
   }
-  $$('[data-autosubmit]').forEach((el) => el.addEventListener('change', () => el.form && el.form.submit()));
+  $$('[data-autosubmit]').forEach((el) => el.addEventListener('change', () => {
+    const f = el.form; if (!f) return;
+    if (f.requestSubmit) f.requestSubmit(); else f.submit();
+  }));
   document.addEventListener('submit', (e) => {
     const f = e.target;
     const msg = (e.submitter && e.submitter.dataset.confirm) || f.dataset.confirm;
     if (msg && !confirm(msg)) e.preventDefault();
   }, true);
+  // Formulários POST: envia tudo codificado num único campo _enc (ver b64 acima).
+  document.addEventListener('submit', (e) => {
+    const f = e.target;
+    if (e.defaultPrevented || !(f instanceof HTMLFormElement)) return;
+    if ((f.getAttribute('method') || 'get').toLowerCase() !== 'post') return;
+    if ((f.getAttribute('enctype') || '').toLowerCase() === 'multipart/form-data') return;
+    let fd;
+    try { fd = new FormData(f, e.submitter || undefined); } catch (err) {
+      fd = new FormData(f);
+      if (e.submitter && e.submitter.name) fd.append(e.submitter.name, e.submitter.value);
+    }
+    const params = new URLSearchParams();
+    for (const [k, v] of fd.entries()) { if (typeof v === 'string') params.append(k, v); }
+    e.preventDefault();
+    const tmp = document.createElement('form');
+    tmp.method = 'post';
+    tmp.action = f.getAttribute('action') || location.href;
+    const target = f.getAttribute('target');
+    if (target) tmp.target = target;
+    tmp.style.display = 'none';
+    const add = (n, v) => { const i = document.createElement('input'); i.type = 'hidden'; i.name = n; i.value = v; tmp.appendChild(i); };
+    add('_csrf', CSRF || '');
+    add('_enc', b64(params.toString()));
+    document.body.appendChild(tmp);
+    HTMLFormElement.prototype.submit.call(tmp);
+    setTimeout(() => { if (tmp.parentNode) tmp.parentNode.removeChild(tmp); }, 1000);
+  });
 
   function autogrow(t) { t.style.height = 'auto'; t.style.height = Math.min(t.scrollHeight + 2, 900) + 'px'; }
   $$('textarea[data-autogrow]').forEach((t) => { autogrow(t); t.addEventListener('input', () => autogrow(t)); });

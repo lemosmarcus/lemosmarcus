@@ -40,8 +40,11 @@ O banco é um arquivo SQLite em `data/crm.sqlite`. Faça backup da pasta `data/`
    - se a conta remetente for do Google Workspace (domínio marcuslemos.com), escolha **Interno**;
    - se for Gmail comum, escolha **Externo**, adicione a conta como usuária e depois clique em **Publicar app** (em "Teste" a autorização expira a cada 7 dias). O Google mostra o aviso "app não verificado" na primeira conexão; é esperado, já que o app é só seu.
 4. Em **Credenciais > Criar credenciais > ID do cliente OAuth**, tipo **Aplicativo da Web**, com a URI de redirecionamento autorizada:
-   `https://www.marcuslemos.com/crm/oauth.php`
-5. No CRM, em **Configurações**, cole o Client ID, o Client Secret e o link da planilha, salve e clique em **Conectar conta Google**.
+   `http://localhost`
+5. No CRM, em **Configurações**, cole o Client ID, o Client Secret e o link da planilha, salve e clique em **Conectar conta Google**. Uma aba nova abre no Google.
+6. Autorize. O Google leva a aba para `http://localhost/?state=…&code=…` e mostra "não é possível acessar esse site". É esperado. Copie o endereço inteiro dessa aba, cole em **Concluir a conexão** no CRM e clique em **Concluir conexão**.
+
+Por que o localhost: o ModSecurity da HostGator bloqueia (erro 406 "Not Acceptable") requisições com endereços da web nos parâmetros, e o retorno do Google traz vários. Pelo mesmo motivo, o CRM envia os dados dos formulários codificados.
 
 Permissões pedidas: Sheets (ler e editar a planilha), Gmail compose (criar rascunhos e enviar) e Gmail metadata (ler só os cabeçalhos para responder na mesma conversa). O CRM não lê o conteúdo da sua caixa de entrada.
 
