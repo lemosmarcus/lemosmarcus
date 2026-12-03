@@ -261,6 +261,33 @@
       attachments: $$('[data-opt-att]:checked', compose).map((c) => +c.value),
     });
 
+    // Confere antes de pedir confirmação, para o aviso não passar despercebido.
+    function precheck(mail) {
+      lint(mail);
+      if (!$('[data-to]', mail).value.trim()) return { msg: 'Falta o e-mail do destinatário.', field: $('[data-to]', mail) };
+      if (mail.dataset.pending) {
+        const body = $('[data-body]', mail);
+        const subj = $('[data-subject]', mail);
+        const inSubj = /\[[^\]\n]{1,1500}\]/.test(subj.value);
+        const first = (inSubj ? subj.value : body.value).match(/\[[^\]\n]{1,1500}\]/);
+        return {
+          msg: 'Ainda há trechos entre [colchetes] para completar (' + (inSubj ? 'no assunto' : 'na mensagem') + '). Substitua cada um pelo texto final, sem os colchetes, e envie de novo.',
+          field: inSubj ? subj : body, sel: first ? [first.index, first.index + first[0].length] : null,
+        };
+      }
+      return null;
+    }
+    function showProblem(mail, p) {
+      toast(p.msg, true);
+      const state = $('[data-state]', mail);
+      if (state) { state.textContent = p.msg; state.className = 'mail-state err'; }
+      if (p.field) {
+        p.field.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        p.field.focus();
+        if (p.sel && p.field.setSelectionRange) p.field.setSelectionRange(p.sel[0], p.sel[1]);
+      }
+    }
+
     async function submit(mail, mode) {
       const state = $('[data-state]', mail);
       if (mail.dataset.done) return true;
@@ -294,10 +321,12 @@
       if (one) {
         const mail = one.closest('[data-mail]');
         const mode = one.dataset.send;
-        if (mode === 'send' && !confirm('Enviar este e-mail agora?')) return;
+        const problem = precheck(mail);
+        if (problem) { showProblem(mail, problem); return; }
+        if (mode === 'send' && !confirm('Enviar este e-mail agora para ' + $('[data-to]', mail).value.trim() + '?')) return;
         one.disabled = true;
         const ok = await submit(mail, mode);
-        if (!ok) one.disabled = false;
+        if (!ok) { one.disabled = false; toast('Não foi enviado: ' + $('[data-state]', mail).textContent, true); }
         else toast(mode === 'send' ? 'E-mail enviado e registrado na planilha.' : 'Rascunho salvo no Gmail.');
         return;
       }

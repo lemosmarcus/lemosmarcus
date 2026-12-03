@@ -148,7 +148,7 @@ layout_start('Configurações', ['active' => 'settings']);
       <span class="small muted">Entre com a conta que envia os e-mails e que pode editar a planilha.</span>
     <?php endif; ?>
   </div>
-  <?php if (google_configured()): ?>
+  <?php if (google_configured() && (!google_connected() || !empty($_SESSION['oauth_state']))): ?>
   <form method="post" class="stack oauth-finish">
     <?= csrf_field() ?><input type="hidden" name="action" value="finish_oauth">
     <p class="small"><b>Concluir a conexão:</b> depois de autorizar, o Google abre uma aba com o endereço <code>http://localhost/?state=…</code> e a mensagem “não é possível acessar esse site”. Isso é esperado. Copie o endereço inteiro dessa aba, cole aqui e clique em Concluir.</p>
