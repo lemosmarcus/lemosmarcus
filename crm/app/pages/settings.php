@@ -72,6 +72,16 @@ if (is_post()) {
                 flash('success', 'Ajustes da IA salvos.');
             }
             break;
+        case 'ai_probe':
+            try {
+                $_SESSION['ai_probe'] = gemini_probe_models();
+                $okN = count(array_filter($_SESSION['ai_probe'], fn($r) => $r[1]));
+                flash($okN ? 'success' : 'error', $okN ? "$okN modelo(s) responderam. O CRM passa a usar primeiro o mais rápido." : 'Nenhum modelo respondeu agora. Veja o detalhe abaixo.');
+            } catch (AiError $e) {
+                flash('error', 'Teste falhou: ' . $e->getMessage());
+            }
+            redirect(url('settings') . '#ia');
+            // no break
         case 'ai_remove':
             set_secret_setting('gemini_api_key', null);
             set_setting('gemini_model', '');
@@ -255,6 +265,13 @@ layout_start('Configurações', ['active' => 'settings']);
     <div class="row-actions"><button class="btn" type="submit">Salvar e testar</button></div>
   </form>
   <?php if (secret_setting('gemini_api_key')): ?>
+  <?php $probe = $_SESSION['ai_probe'] ?? null; unset($_SESSION['ai_probe']); if ($probe): ?>
+  <table class="probe"><thead><tr><th>Modelo</th><th>Resultado</th><th>Tempo</th></tr></thead><tbody>
+    <?php foreach ($probe as [$m, $ok, $sec, $msg]): ?><tr class="<?= $ok ? 'ok' : 'bad' ?>"><td><?= e($m) ?></td><td><?= $ok ? '✔ ' : '✖ ' ?><?= e($msg) ?></td><td><?= $sec ? e(number_format((float) $sec, 1, ',', '')) . ' s' : '' ?></td></tr><?php endforeach; ?>
+  </tbody></table>
+  <?php endif; ?>
+  <form method="post" class="inline"><?= csrf_field() ?><button class="btn btn-sm" name="action" value="ai_probe">Testar modelos</button></form>
+  <span class="small muted">Testa cada modelo gratuito com a sua chave (leva até 1 a 2 minutos) e passa a usar primeiro o que responder mais rápido.</span>
   <form method="post" class="inline" data-confirm="Remover a chave do Gemini?"><?= csrf_field() ?><button class="btn btn-danger btn-sm" name="action" value="ai_remove">Remover chave</button></form>
   <?php endif; ?>
 </section>

@@ -128,6 +128,81 @@ function gemini_thinking_config(string $model): ?array
     return null;
 }
 
+function short_model(string $m): string
+{
+    return preg_replace('#^models/(gemini-)?#', '', $m);
+}
+
+function ai_error_label(int $code): string
+{
+    return match ($code) {
+        429 => 'sem cota grátis agora (429)',
+        503, 500 => 'sobrecarregado (' . $code . ')',
+        408 => 'não respondeu a tempo',
+        404 => 'indisponível (404)',
+        403 => 'sem permissão (403)',
+        400 => 'pedido recusado (400)',
+        default => 'erro ' . $code,
+    };
+}
+
+/** Uma chamada a um modelo, com o ajuste de "raciocínio" e, se o modelo recusar esse ajuste, sem ele. */
+function gemini_call(string $model, array $payload, int $timeout): array
+{
+    $req = $payload;
+    $think = gemini_thinking_config($model);
+    if ($think) {
+        $req['generationConfig']['thinkingConfig'] = $think;
+    }
+    try {
+        return gemini_request('POST', $model . ':generateContent', $req, $timeout);
+    } catch (AiError $e) {
+        if ($think && $e->getCode() === 400 && stripos($e->getMessage(), 'think') !== false) {
+            return gemini_request('POST', $model . ':generateContent', $payload, $timeout);
+        }
+        throw $e;
+    }
+}
+
+/**
+ * Testa cada modelo disponível com um pedido curtinho e reordena a lista:
+ * os que responderam vêm primeiro, do mais rápido ao mais lento.
+ * Retorna [[modelo, ok, segundos, mensagem], ...].
+ */
+function gemini_probe_models(): array
+{
+    @set_time_limit(180);
+    $all = gemini_rank_models();
+    $payload = [
+        'contents' => [['role' => 'user', 'parts' => [['text' => 'Responda apenas: OK']]]],
+        'generationConfig' => ['temperature' => 0, 'maxOutputTokens' => 20],
+    ];
+    $rows = [];
+    $ok = [];
+    $start = time();
+    foreach (array_slice($all, 0, 8) as $m) {
+        if (time() - $start > 100) {
+            $rows[] = [short_model($m), false, 0, 'não testado (tempo esgotado)'];
+            continue;
+        }
+        $t = microtime(true);
+        try {
+            gemini_call($m, $payload, 15);
+            $sec = round(microtime(true) - $t, 1);
+            $rows[] = [short_model($m), true, $sec, 'respondeu'];
+            $ok[$m] = $sec;
+        } catch (AiError $e) {
+            $rows[] = [short_model($m), false, round(microtime(true) - $t, 1), ai_error_label($e->getCode())
+                . ($e->getCode() === 400 || $e->getCode() === 403 || $e->getCode() === 0 ? ': ' . mb_strimwidth($e->getMessage(), 0, 120, '…') : '')];
+        }
+    }
+    asort($ok);
+    $order = array_merge(array_keys($ok), array_values(array_diff($all, array_keys($ok))));
+    set_setting('gemini_models', json_encode($order));
+    set_setting('gemini_model', $order[0]);
+    return $rows;
+}
+
 function gemini_generate(string $system, string $user): string
 {
     $payload = [
@@ -138,29 +213,17 @@ function gemini_generate(string $system, string $user): string
     $data = null;
     $lastError = null;
     $refreshed = false;
+    $tried = [];
     $models = gemini_models();
-    $deadline = time() + 50; // a hospedagem costuma encerrar requisições longas
-    // Tenta até 3 modelos: se um estiver sobrecarregado (503/500), lento ou sem cota (429), passa para o próximo.
-    for ($i = 0; $i < count($models) && $i < 3; $i++) {
+    $deadline = time() + 55; // a hospedagem costuma encerrar requisições longas
+    // Tenta os modelos em ordem: se um estiver sobrecarregado (503/500), lento ou sem cota (429), passa para o próximo.
+    for ($i = 0; $i < count($models) && $i < 6; $i++) {
         $left = $deadline - time();
-        if ($left < 8) {
+        if ($left < 6) {
             break;
         }
-        $req = $payload;
-        $think = gemini_thinking_config($models[$i]);
-        if ($think) {
-            $req['generationConfig']['thinkingConfig'] = $think;
-        }
         try {
-            try {
-                $data = gemini_request('POST', $models[$i] . ':generateContent', $req, min(30, $left));
-            } catch (AiError $e) {
-                if ($think && $e->getCode() === 400 && stripos($e->getMessage(), 'think') !== false) {
-                    $data = gemini_request('POST', $models[$i] . ':generateContent', $payload, max(8, min(30, $deadline - time())));
-                } else {
-                    throw $e;
-                }
-            }
+            $data = gemini_call($models[$i], $payload, min(20, $left));
             if ($i > 0) {
                 set_setting('gemini_model', $models[$i]);
             }
@@ -168,6 +231,7 @@ function gemini_generate(string $system, string $user): string
         } catch (AiError $e) {
             $lastError = $e;
             $code = $e->getCode();
+            $tried[] = short_model($models[$i]) . ': ' . ai_error_label($code);
             if ($code === 404 && !$refreshed) {
                 // a lista ficou velha (modelo saiu de linha): atualiza e recomeça
                 set_setting('gemini_models', '');
@@ -179,16 +243,14 @@ function gemini_generate(string $system, string $user): string
             if (!in_array($code, [408, 429, 500, 503, 504, 404], true)) {
                 throw $e;
             }
-            usleep(500000);
+            usleep(300000);
         }
     }
     if ($data === null) {
         $code = $lastError ? $lastError->getCode() : 0;
-        throw new AiError(match ($code) {
-            429 => 'Limite gratuito do Gemini atingido no momento. Aguarde um minuto e tente de novo.',
-            408 => 'O Gemini demorou demais para responder. Tente de novo em alguns instantes.',
-            default => 'O Gemini está sobrecarregado agora (erro ' . $code . '). Tente de novo em alguns instantes.',
-        }, $code === 429 ? 429 : 503);
+        throw new AiError('Nenhum modelo do Gemini respondeu agora (' . implode('; ', $tried) . '). '
+            . ($code === 429 ? 'Aguarde um minuto e tente de novo.' : 'Tente de novo em alguns instantes ou use "Testar modelos" em Configurações.'),
+            $code === 429 ? 429 : 503);
     }
     $text = '';
     foreach ($data['candidates'][0]['content']['parts'] ?? [] as $part) {

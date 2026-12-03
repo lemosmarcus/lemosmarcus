@@ -282,3 +282,8 @@ body.bare { background: radial-gradient(1200px 600px at 10% -10%, #1d3f73 0%, va
 @media (max-width: 760px) {
   .fu-item { grid-template-columns: 1fr; }
 }
+
+.probe { width: 100%; border-collapse: collapse; margin: 10px 0; font-size: .88rem; }
+.probe th, .probe td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--line); }
+.probe tr.ok td:nth-child(2) { color: #079455; }
+.probe tr.bad td:nth-child(2) { color: #b42318; }
