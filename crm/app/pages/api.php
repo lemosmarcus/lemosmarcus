@@ -102,7 +102,7 @@ switch ($action) {
         try {
             $out = ai_fill_email($lead, (string) ($in['template'] ?? ''), (string) ($in['subject'] ?? ''), (string) ($in['body'] ?? ''));
         } catch (AiError $e) {
-            json_out(['ok' => false, 'error' => $e->getMessage(), 'retry' => $e->getCode() === 429], 502);
+            json_out(['ok' => false, 'error' => $e->getMessage(), 'retry' => in_array($e->getCode(), [429, 503], true)], 502);
         }
         json_out(['ok' => true] + $out);
     }

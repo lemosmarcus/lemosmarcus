@@ -289,9 +289,9 @@
           state.className = 'mail-state ' + (mail.dataset.pending ? 'err' : 'ok');
           ok = true;
         } catch (err) {
-          if (attempt === 0 && /Limite gratuito/.test(err.message)) {
-            state.textContent = 'Limite do Gemini; tentando de novo em 30 s…';
-            await sleep(30000);
+          if (attempt === 0 && /Limite gratuito|sobrecarregado/.test(err.message)) {
+            state.textContent = 'Gemini ocupado; tentando de novo em 20 s…';
+            await sleep(20000);
             continue;
           }
           state.textContent = 'IA: ' + err.message;

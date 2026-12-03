@@ -65,49 +65,53 @@ function gemini_request(string $method, string $path, ?array $body = null): arra
     return $data;
 }
 
-/** Escolhe o modelo "flash" estável mais novo disponível para a chave (o nome muda com o tempo). */
-function gemini_pick_model(): string
+/**
+ * Lista os modelos "flash" disponíveis para a chave, em ordem de preferência:
+ * estáveis primeiro (mais novos antes), depois os "preview". O nome dos
+ * modelos muda com o tempo, por isso a lista vem da própria API.
+ */
+function gemini_rank_models(): array
 {
     $data = gemini_request('GET', 'models?pageSize=200');
-    $best = null;
-    $bestScore = -1.0;
+    $ranked = [];
     foreach ($data['models'] ?? [] as $m) {
         $name = (string) ($m['name'] ?? '');
         if (!in_array('generateContent', $m['supportedGenerationMethods'] ?? [], true)) {
             continue;
         }
         if (!str_contains($name, 'gemini') || !str_contains($name, 'flash')
-            || preg_match('/lite|image|tts|live|audio|thinking|exp|embedding|8b|latest/i', $name)) {
+            || preg_match('/image|tts|live|audio|thinking|exp|embedding|8b|latest/i', $name)) {
             continue;
         }
         preg_match('/gemini-(\d+(?:\.\d+)?)/', $name, $v);
-        $score = (float) ($v[1] ?? 0) * 10 + (str_contains($name, 'preview') ? 0 : 5);
-        if ($score > $bestScore) {
-            $bestScore = $score;
-            $best = $name;
-        }
+        $score = (float) ($v[1] ?? 0)
+            + (preg_match('/preview/i', $name) ? 0 : 100)   // estável antes de preview
+            - (preg_match('/lite/i', $name) ? 50 : 0);      // "lite" só como reserva
+        $ranked[$name] = $score;
     }
-    if (!$best) {
+    arsort($ranked);
+    if (!$ranked) {
         throw new AiError('Nenhum modelo Gemini Flash disponível para esta chave.');
     }
-    return $best;
+    return array_keys($ranked);
 }
 
-function gemini_model(): string
+function gemini_models(): array
 {
-    $m = (string) setting('gemini_model', '');
-    if ($m === '') {
-        $m = gemini_pick_model();
-        set_setting('gemini_model', $m);
+    $list = setting_json('gemini_models', []);
+    if (!$list) {
+        $list = gemini_rank_models();
+        set_setting('gemini_models', json_encode($list));
+        set_setting('gemini_model', $list[0]);
     }
-    return $m;
+    return $list;
 }
 
-/** Testa a chave e grava o modelo escolhido. Retorna o nome do modelo. */
+/** Testa a chave e grava a lista de modelos. Retorna o modelo principal. */
 function gemini_setup(): string
 {
-    set_setting('gemini_model', '');
-    return gemini_model();
+    set_setting('gemini_models', '');
+    return gemini_models()[0];
 }
 
 function gemini_generate(string $system, string $user): string
@@ -117,14 +121,40 @@ function gemini_generate(string $system, string $user): string
         'contents' => [['role' => 'user', 'parts' => [['text' => $user]]]],
         'generationConfig' => ['temperature' => 0.5, 'responseMimeType' => 'application/json'],
     ];
-    try {
-        $data = gemini_request('POST', gemini_model() . ':generateContent', $payload);
-    } catch (AiError $e) {
-        if ($e->getCode() !== 404) {
-            throw $e;
+    $data = null;
+    $lastError = null;
+    $refreshed = false;
+    $models = gemini_models();
+    // Tenta até 4 modelos: se um estiver sobrecarregado (503/500) ou sem cota (429), passa para o próximo.
+    for ($i = 0; $i < count($models) && $i < 4; $i++) {
+        try {
+            $data = gemini_request('POST', $models[$i] . ':generateContent', $payload);
+            if ($i > 0) {
+                set_setting('gemini_model', $models[$i]);
+            }
+            break;
+        } catch (AiError $e) {
+            $lastError = $e;
+            $code = $e->getCode();
+            if ($code === 404 && !$refreshed) {
+                // a lista ficou velha (modelo saiu de linha): atualiza e recomeça
+                set_setting('gemini_models', '');
+                $models = gemini_models();
+                $refreshed = true;
+                $i = -1;
+                continue;
+            }
+            if (!in_array($code, [429, 500, 503, 504, 404], true)) {
+                throw $e;
+            }
+            usleep(800000);
         }
-        set_setting('gemini_model', ''); // o modelo saiu de linha: escolhe outro e tenta de novo
-        $data = gemini_request('POST', gemini_model() . ':generateContent', $payload);
+    }
+    if ($data === null) {
+        $code = $lastError ? $lastError->getCode() : 0;
+        throw new AiError($code === 429
+            ? 'Limite gratuito do Gemini atingido no momento. Aguarde um minuto e tente de novo.'
+            : 'O Gemini está sobrecarregado agora (erro ' . $code . '). Tente de novo em alguns instantes.', $code === 429 ? 429 : 503);
     }
     $text = '';
     foreach ($data['candidates'][0]['content']['parts'] ?? [] as $part) {

@@ -75,6 +75,7 @@ if (is_post()) {
         case 'ai_remove':
             set_secret_setting('gemini_api_key', null);
             set_setting('gemini_model', '');
+            set_setting('gemini_models', '');
             flash('success', 'Chave do Gemini removida.');
             break;
         case 'reminders_run':
