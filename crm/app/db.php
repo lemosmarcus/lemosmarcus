@@ -126,6 +126,19 @@ function migrate(PDO $pdo): void
             CREATE INDEX idx_reminders_lead ON reminders(tab, row_key);
         SQL,
         3 => 'SELECT 1;',
+        4 => <<<SQL
+            CREATE TABLE cases (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                code TEXT,
+                title TEXT NOT NULL,
+                body TEXT NOT NULL,
+                link TEXT,
+                keywords TEXT,
+                priority INTEGER NOT NULL DEFAULT 50,
+                active INTEGER NOT NULL DEFAULT 1,
+                updated_at TEXT
+            );
+        SQL,
     ];
     foreach ($migrations as $v => $sql) {
         if ($v > $version) {
@@ -138,6 +151,9 @@ function migrate(PDO $pdo): void
             }
             if ($v === 3) {
                 update_script_texts($pdo);
+            }
+            if ($v === 4) {
+                seed_cases($pdo);
             }
         }
     }
@@ -224,6 +240,37 @@ function update_script_texts(PDO $pdo): void
         $new = strtr($prompt, $pairs);
         if ($new !== $prompt) {
             $pdo->prepare("UPDATE settings SET v = ? WHERE k = 'ai_prompt'")->execute([$new]);
+        }
+    }
+}
+
+/**
+ * Casos iniciais da seção 9: textos de seed/casos.json (fora do Git) e
+ * palavras-chave do mapa de escolha do script. Depois, tudo se edita na tela Casos.
+ */
+function seed_cases(PDO $pdo): void
+{
+    $f = CRM_ROOT . '/seed/casos.json';
+    $cases = is_file($f) ? (json_decode((string) file_get_contents($f), true) ?: []) : [];
+    $keywords = [
+        '1' => 'agência, produtora, palestrantes, liderança, líderes, gestores, convenção, executivos',
+        '2' => 'indústria, operações, operação, qualidade, manutenção, logística, FIEP, fábrica, produção, manufatura, SENAI, metalúrgica',
+        '3' => 'segurança, saúde, hospital, aviação, aeronáutica, SIPAT, regulador',
+        '4' => 'CDL, Sebrae, associação comercial, ACI, ACIC, câmara de dirigentes, Fecomércio, federação do comércio, experiência do cliente, CX, atendimento, varejo, serviços, marketing, tecnologia, IA, inteligência artificial, inovação, supermercado, loja',
+        '5' => 'RH, T&D, treinamento, recursos humanos, gente e gestão, gestão de pessoas, cultura organizacional, engajamento, endomarketing, DHO, desenvolvimento humano',
+        '7' => 'integração, fusão, fusões, aquisição',
+    ];
+    // ordem de desempate do mapa: agências/liderança, entidades e CX, RH, indústria, segurança, integração
+    $priority = ['1' => 10, '4' => 20, '5' => 30, '2' => 40, '3' => 50, '7' => 60, '6' => 70, '8' => 80];
+    $ins = $pdo->prepare('INSERT INTO cases (code, title, body, link, keywords, priority, active, updated_at) VALUES (?, ?, ?, ?, ?, ?, 1, ?)');
+    foreach ($cases as $num => $c) {
+        $title = preg_replace('/^Caso\s*\d+\s*,\s*/u', '', (string) ($c['titulo'] ?? ''));
+        $title = mb_strtoupper(mb_substr($title, 0, 1)) . mb_substr($title, 1);
+        $ins->execute([(string) $num, $title ?: 'Caso ' . $num, (string) $c['texto'], (string) ($c['ligacao'] ?? ''),
+            $keywords[(string) $num] ?? '', $priority[(string) $num] ?? 90, date('Y-m-d H:i:s')]);
+        if ((string) $num === '1') {
+            $pdo->prepare('INSERT INTO settings (k, v) VALUES (?, ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v')
+                ->execute(['case_default', (string) $pdo->lastInsertId()]);
         }
     }
 }

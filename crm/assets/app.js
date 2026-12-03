@@ -289,6 +289,36 @@
     const mails = $$('[data-mail]', compose);
     mails.forEach((m) => { lint(m); m.addEventListener('input', () => lint(m)); });
 
+    // ---- troca do caso da seção 9 ----
+    const casesEl = document.getElementById('cases-data');
+    const cases = casesEl ? JSON.parse(casesEl.textContent || '{}') : {};
+    compose.addEventListener('change', (e) => {
+      const sel = e.target.closest('[data-case]');
+      if (!sel) return;
+      const mail = sel.closest('[data-mail]');
+      const ta = $('[data-body]', mail);
+      const old = sel.dataset.caseText || '';
+      const neu = sel.value ? (cases[sel.value] || '') : '';
+      let text = ta.value;
+      if (old && text.includes(old)) {
+        text = text.replace(old, neu);
+      } else if (!old && neu) {
+        // sem caso antes: entra depois da apresentação
+        const parts = text.split(/\n\s*\n/);
+        parts.splice(Math.min(3, parts.length - 1), 0, neu);
+        text = parts.join('\n\n');
+      } else if (old) {
+        toast('O parágrafo do caso foi editado no texto, então não dá para trocar sozinho. Apague o parágrafo antigo e escolha de novo.', true);
+        sel.value = sel.dataset.caseId || '';
+        return;
+      }
+      ta.value = text.replace(/\n{3,}/g, '\n\n').replace(/^\n+/, '');
+      sel.dataset.caseText = neu;
+      sel.dataset.caseId = sel.value;
+      ta.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    document.querySelectorAll('[data-case]').forEach((s) => { s.dataset.caseId = s.value; });
+
     const opts = () => ({
       status: ($('[data-opt-status]', compose) || {}).value || '',
       attachments: $$('[data-opt-att]:checked', compose).map((c) => +c.value),

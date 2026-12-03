@@ -9,26 +9,68 @@ declare(strict_types=1);
  *  - preenche [mês] e [data] quando a data está na planilha ou no histórico;
  *  - o que só o Marcus sabe (frases sobre a pessoa, valor, indicador) continua
  *    entre colchetes, com a dica do que a planilha diz sobre o lead.
- * Os casos ficam em seed/casos.json (fora do Git).
+ * Os casos ficam no banco do CRM (tela Casos).
  */
 
-function script_cases(): array
+/** Casos da seção 9 cadastrados no CRM (tela Casos). */
+function cases_all(bool $onlyActive = false): array
 {
-    static $cases = null;
-    if ($cases === null) {
-        $f = CRM_ROOT . '/seed/casos.json';
-        $cases = is_file($f) ? (json_decode((string) file_get_contents($f), true) ?: []) : [];
+    $sql = 'SELECT * FROM cases' . ($onlyActive ? ' WHERE active = 1' : '')
+        . " ORDER BY CASE WHEN code GLOB '[0-9]*' THEN CAST(code AS INTEGER) ELSE 1000 END, code, title";
+    return db()->query($sql)->fetchAll();
+}
+
+function case_get(int $id): ?array
+{
+    $st = db()->prepare('SELECT * FROM cases WHERE id = ?');
+    $st->execute([$id]);
+    return $st->fetch() ?: null;
+}
+
+function case_label(array $c): string
+{
+    return ($c['code'] !== null && $c['code'] !== '' ? 'Caso ' . $c['code'] . ': ' : '') . $c['title'];
+}
+
+/** Parágrafo que entra no e-mail: texto do caso + frase de ligação. */
+function case_paragraph(array $c): string
+{
+    return trim(trim((string) $c['body']) . ' ' . trim((string) $c['link']));
+}
+
+function case_keywords(array $c): array
+{
+    $out = [];
+    foreach (preg_split('/[,;\n]+/', (string) $c['keywords']) as $raw) {
+        $raw = trim($raw);
+        if ($raw !== '') {
+            $out[norm($raw)] = $raw;
+        }
     }
-    return $cases;
+    return $out; // normalizada => como foi digitada
+}
+
+/** Caso padrão (perfil misto ou desconhecido, e agências). */
+function case_default(): ?array
+{
+    $id = (int) setting('case_default', 0);
+    $c = $id ? case_get($id) : null;
+    if ($c && (int) $c['active'] === 1) {
+        return $c;
+    }
+    return cases_all(true)[0] ?? null;
 }
 
 /**
- * Escolhe o caso pelo mapa da seção 9. Retorna [número do caso, perfil identificado].
+ * Escolhe o caso pelas palavras-chave de cada caso, comparadas com a aba e as
+ * colunas do lead. Empate: menor prioridade. Sem palavra encontrada: caso padrão.
+ * Retorna [caso, motivo] ou [null, ''] se não houver casos.
  */
 function pick_case(array $lead, string $templateCode): array
 {
+    $default = case_default();
     if (preg_match('/AG/i', $templateCode)) {
-        return ['1', 'agências e produtoras de palestrantes'];
+        return [$default, 'caso padrão para agências'];
     }
     $parts = [$lead['tab']];
     foreach ($lead['fields'] as $h => $v) {
@@ -39,27 +81,30 @@ function pick_case(array $lead, string $templateCode): array
         $parts[] = $h . ': ' . $v;
     }
     $text = ' ' . norm(implode(' | ', $parts)) . ' ';
-    $profiles = [
-        // [caso, rótulo, padrão] — na ordem de desempate
-        ['1', 'agências e produtoras de palestrantes', '/agencia|produtora|palestrantes\b/'],
-        ['4', 'associações comerciais e entidades (CDL, Sebrae)', '/\bcdl\b|sebrae|associacao comercial|\bacic?\b|camara de dirigentes|fecomercio|federacao do comercio/'],
-        ['5', 'RH, T&D, cultura e engajamento', '/\brh\b|t ?& ?d|treinamento|recursos humanos|gente e gestao|gestao de pessoas|cultura organizacional|engajamento|endomarketing|\bdho\b|desenvolvimento humano/'],
-        ['4', 'experiência do cliente, varejo, serviços, marketing, tecnologia', '/experiencia do cliente|\bcx\b|atendimento|varejo|servicos|marketing|tecnologia|\bia\b|inteligencia artificial|inovacao|supermercad|loja/'],
-        ['2', 'indústria, operações, qualidade e logística', '/industria|operac|qualidade|manutencao|logistica|\bfiep\b|fabrica|producao|manufatura|\bsenai\b|metalurg/'],
-        ['3', 'segurança, saúde, aviação e times interdependentes', '/seguranca|saude|hospital|aviacao|aeronaut|\bsipat\b|regulad/'],
-        ['7', 'integração entre áreas e fusões', '/integracao|fusao|fusoes|aquisic/'],
-        ['1', 'liderança e gestores', '/lideranca|lideres|gestores|convencao|executiv/'],
-    ];
     $best = null;
+    $bestHits = [];
     $bestN = 0;
-    foreach ($profiles as $p) {
-        $n = preg_match_all($p[2], $text);
-        if ($n > $bestN) {
-            $best = $p;
-            $bestN = $n;
+    foreach (cases_all(true) as $c) {
+        $n = 0;
+        $hits = [];
+        foreach (case_keywords($c) as $k => $raw) {
+            $q = preg_quote($k, '/');
+            // palavras curtas (RH, IA, CX) só valem inteiras; as longas aceitam variações (operaç-ões)
+            $re = mb_strlen($k) <= 4 ? '/(?<![a-z0-9])' . $q . '(?![a-z0-9])/u' : '/(?<![a-z0-9])' . $q . '/u';
+            $m = preg_match_all($re, $text);
+            if ($m) {
+                $n += $m;
+                $hits[] = $raw;
+            }
+        }
+        if ($n > $bestN || ($n === $bestN && $n > 0 && (int) $c['priority'] < (int) $best['priority'])) {
+            [$best, $bestN, $bestHits] = [$c, $n, $hits];
         }
     }
-    return $best ? [$best[0], $best[1]] : ['1', 'perfil misto ou desconhecido'];
+    if ($best) {
+        return [$best, 'palavras encontradas: ' . implode(', ', array_slice($bestHits, 0, 4))];
+    }
+    return [$default, 'caso padrão (nenhuma palavra-chave encontrada)'];
 }
 
 const PT_MONTHS = ['', 'janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
@@ -97,7 +142,8 @@ function lead_last_date(array $lead, string $pattern = ''): ?int
 function rules_fill(array $lead, string $templateCode, string $subject, string $body): array
 {
     $notes = [];
-    $cases = script_cases();
+    $caseId = null;
+    $caseText = '';
 
     // 1. Parágrafos que são só instrução entre colchetes
     $paras = preg_split("/\n[ \t]*\n/", $body);
@@ -107,10 +153,12 @@ function rules_fill(array $lead, string $templateCode, string $subject, string $
         $isInstruction = str_starts_with($t, '[') && str_ends_with($t, ']');
         $n = norm($t);
         if ($isInstruction && str_contains($n, 'caso real') && !str_starts_with($n, '[opcional')) {
-            [$num, $profile] = pick_case($lead, $templateCode);
-            if (isset($cases[$num])) {
-                $out[] = $cases[$num]['texto'] . ' ' . $cases[$num]['ligacao'];
-                $notes[] = 'Caso ' . $num . ' escolhido pelo perfil: ' . $profile;
+            [$case, $why] = pick_case($lead, $templateCode);
+            if ($case) {
+                $caseId = (int) $case['id'];
+                $caseText = case_paragraph($case);
+                $out[] = $caseText;
+                $notes[] = case_label($case) . ' (' . $why . ')';
                 continue;
             }
         }
@@ -146,5 +194,5 @@ function rules_fill(array $lead, string $templateCode, string $subject, string $
     }
 
     $body = preg_replace("/\n{3,}/", "\n\n", $body);
-    return ['subject' => $subject, 'body' => $body, 'note' => implode(' · ', $notes)];
+    return ['subject' => $subject, 'body' => $body, 'note' => implode(' · ', $notes), 'case_id' => $caseId, 'case_text' => $caseText];
 }

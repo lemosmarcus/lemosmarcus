@@ -75,6 +75,7 @@ if ($editId !== null && $admin):
   <?php endif; ?>
 <?php else: ?>
   <div class="toolbar"><h1>Modelos</h1>
+    <div class="toolbar-actions"><a class="btn" href="<?= e(url('cases')) ?>">Casos da seção 9</a></div>
     <?php if ($admin): ?><div class="toolbar-actions"><a class="btn" href="<?= e(url('templates', ['edit' => 0, 'channel' => 'whatsapp'])) ?>">+ WhatsApp</a><a class="btn btn-primary" href="<?= e(url('templates', ['edit' => 0])) ?>">+ E-mail</a></div><?php endif; ?>
   </div>
   <?php foreach (['email' => 'E-mail', 'whatsapp' => 'WhatsApp'] as $ch => $label): ?>

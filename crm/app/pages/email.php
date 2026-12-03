@@ -57,15 +57,25 @@ layout_start('E-mail', ['active' => 'list', 'tab' => $tab]);
     <p class="small muted">Remetente: <b><?= e(setting('sender_name', '')) ?> &lt;<?= e(sender_email() ?: 'conta Google não conectada') ?>&gt;</b></p>
   </div>
 
+  <?php
+  $activeCases = cases_all(true);
+  $casesJson = [];
+  foreach ($activeCases as $c) {
+      $casesJson[(int) $c['id']] = case_paragraph($c);
+  }
+  ?>
+  <script type="application/json" id="cases-data"><?= json_encode($casesJson, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP) ?></script>
   <?php foreach ($leads as $l):
       $vars = template_vars($l);
       $last = last_email_sent($tab, $l['key']);
       $subject = $tpl ? render_template((string) $tpl['subject'], $vars) : '';
       $body = $tpl ? render_template((string) $tpl['body'], $vars) : '';
       $ruleNote = '';
+      $caseId = null;
+      $caseText = '';
       if ($tpl) {
           $filled = rules_fill($l, (string) ($tpl['code'] ?? ''), $subject, $body);
-          [$subject, $body, $ruleNote] = [$filled['subject'], $filled['body'], $filled['note']];
+          [$subject, $body, $ruleNote, $caseId, $caseText] = [$filled['subject'], $filled['body'], $filled['note'], $filled['case_id'], $filled['case_text']];
       }
       $reply = $last && $tpl && (int) $tpl['reply_in_thread'] === 1;
       if ($reply) {
@@ -90,7 +100,15 @@ layout_start('E-mail', ['active' => 'list', 'tab' => $tab]);
       <label class="check"><input type="checkbox" data-reply <?= $reply ? 'checked' : '' ?>> Responder na mesma conversa do último e-mail (<?= e($last['subject'] ?? '') ?>)</label>
     <?php endif; ?>
     <div class="lint" data-lint-out></div>
-    <?php if ($ruleNote !== ''): ?><p class="small muted rule-note"><?= e($ruleNote) ?>. Para trocar, edite o parágrafo do caso.</p><?php endif; ?>
+    <?php if ($caseId !== null): ?>
+    <div class="case-pick">
+      <label>Caso da seção 9<select data-case data-case-text="<?= e($caseText) ?>">
+        <?php foreach ($activeCases as $c): ?><option value="<?= (int) $c['id'] ?>" <?= (int) $c['id'] === $caseId ? 'selected' : '' ?>><?= e(case_label($c)) ?></option><?php endforeach; ?>
+        <option value="">(sem caso)</option>
+      </select></label>
+      <p class="small muted rule-note">Escolhido automaticamente: <?= e($ruleNote) ?>. <a href="<?= e(url('cases')) ?>" target="_blank">Editar casos</a></p>
+    </div>
+    <?php endif; ?>
     <?php if (ai_configured()): ?><button class="btn btn-sm" type="button" data-ai-fill>✨ Preencher [colchetes] com IA</button><?php endif; ?>
     <?php if (!$bulk): ?>
     <div class="row-actions">

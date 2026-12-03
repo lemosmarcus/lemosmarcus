@@ -295,3 +295,7 @@ body.bare { background: radial-gradient(1200px 600px at 10% -10%, #1d3f73 0%, va
 .kc-del:hover { opacity: 1; background: var(--accent-soft); }
 @media (pointer: coarse) { .kc-del { opacity: .55; } }
 .danger-zone { margin-top: 14px; padding-top: 12px; border-top: 1px dashed var(--line); text-align: right; }
+
+.case-pick { display: grid; gap: 4px; margin: 6px 0; }
+.case-pick select { max-width: 100%; }
+.case-off { opacity: .6; }
