@@ -291,7 +291,7 @@
           const r = await api('ai_fill', {
             tab: mail.dataset.tab, row: +mail.dataset.row, key: mail.dataset.key, template: mail.dataset.tpl,
             subject: $('[data-subject]', mail).value, body: $('[data-body]', mail).value,
-          }, 75000);
+          }, 90000);
           $('[data-subject]', mail).value = r.subject;
           const ta = $('[data-body]', mail);
           ta.value = r.body;

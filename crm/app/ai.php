@@ -215,7 +215,7 @@ function gemini_generate(string $system, string $user): string
     $refreshed = false;
     $tried = [];
     $models = gemini_models();
-    $deadline = time() + 55; // a hospedagem costuma encerrar requisições longas
+    $deadline = time() + 70; // a hospedagem costuma encerrar requisições longas
     // Tenta os modelos em ordem: se um estiver sobrecarregado (503/500), lento ou sem cota (429), passa para o próximo.
     for ($i = 0; $i < count($models) && $i < 6; $i++) {
         $left = $deadline - time();
@@ -223,7 +223,8 @@ function gemini_generate(string $system, string $user): string
             break;
         }
         try {
-            $data = gemini_call($models[$i], $payload, min(20, $left));
+            // o primeiro da lista já respondeu no teste: recebe mais tempo; os de reserva, menos
+            $data = gemini_call($models[$i], $payload, min($i === 0 ? 45 : 20, $left));
             if ($i > 0) {
                 set_setting('gemini_model', $models[$i]);
             }
