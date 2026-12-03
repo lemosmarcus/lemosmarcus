@@ -40,6 +40,32 @@ if (is_post()) {
         } else {
             flash('info', 'Nenhuma alteração para salvar.');
         }
+    } elseif ($action === 'remind') {
+        $date = (string) ($_POST['date'] ?? '');
+        $time = (string) ($_POST['time'] ?? '') ?: '09:00';
+        $ts = preg_match('/^\d{4}-\d{2}-\d{2}$/', $date) && preg_match('/^\d{2}:\d{2}$/', $time) ? strtotime("$date $time") : false;
+        $who = is_admin() ? (int) ($_POST['user_id'] ?? 0) : (int) current_user()['id'];
+        $whoOk = db()->prepare('SELECT COUNT(*) FROM users WHERE id = ? AND active = 1');
+        $whoOk->execute([$who]);
+        if (!$ts) {
+            flash('error', 'Escolha a data do follow-up.');
+        } elseif (!$whoOk->fetchColumn()) {
+            flash('error', 'Usuário inválido.');
+        } else {
+            $note = trim((string) ($_POST['note'] ?? ''));
+            reminder_add($lead, date('Y-m-d H:i', $ts), $note, $who);
+            log_activity($tab, $lead['key'], $lead['row'], 'reminder', 'Agendou follow-up para ' . date('d/m/Y H:i', $ts) . ($note !== '' ? ': ' . $note : ''));
+            flash('success', 'Follow-up agendado para ' . format_due(date('Y-m-d H:i', $ts)) . '. O aviso chega por e-mail nesse horário.');
+        }
+    } elseif (in_array($action, ['remind_done', 'remind_undo', 'remind_delete'], true)) {
+        $r = reminder_get((int) ($_POST['id'] ?? 0));
+        if ($r && reminder_can_edit($r)) {
+            if ($action === 'remind_delete') {
+                reminder_delete((int) $r['id']);
+            } else {
+                reminder_set_done((int) $r['id'], $action === 'remind_done');
+            }
+        }
     } elseif ($action === 'note') {
         $note = trim((string) ($_POST['note'] ?? ''));
         if ($note !== '') {
@@ -57,6 +83,8 @@ if (is_post()) {
 }
 
 $activity = lead_activity($tab, $lead['key']);
+$reminders = reminders_for_lead($tab, $lead['key']);
+$users = is_admin() ? db()->query('SELECT id, name FROM users WHERE active = 1 ORDER BY name')->fetchAll() : [];
 $waTemplates = templates('whatsapp');
 $stages = tab_stages(leads($tab));
 $vars = template_vars($lead);
@@ -110,6 +138,47 @@ layout_start($lead['title'], ['active' => 'board', 'tab' => $tab]);
     <?php else: ?>
       <p class="small muted">Sem telefone reconhecido.</p>
     <?php endif; ?>
+
+    <div class="remind-box" id="followup">
+      <h3>Agendar follow-up</h3>
+      <?php foreach ($reminders as $r): $late = !$r['done_at'] && $r['due_at'] <= date('Y-m-d H:i'); ?>
+        <div class="remind-item <?= $r['done_at'] ? 'done' : ($late ? 'late' : '') ?>">
+          <div><b>⏰ <?= e(format_due($r['due_at'])) ?></b><?= $r['note'] ? ' · ' . e($r['note']) : '' ?>
+            <span class="small muted"><?= is_admin() ? ' · ' . e((string) $r['user_name']) : '' ?><?= $r['done_at'] ? ' · feito' : ($r['notified_at'] ? ' · aviso enviado' : '') ?></span></div>
+          <?php if (reminder_can_edit($r)): ?>
+          <div class="row-actions">
+            <a class="small" target="_blank" rel="noopener" href="<?= e(reminder_gcal_link($r)) ?>">+ Google Agenda</a>
+            <form method="post" class="inline"><?= csrf_field() ?><input type="hidden" name="id" value="<?= (int) $r['id'] ?>">
+              <?php if ($r['done_at']): ?><button class="linklike small" name="action" value="remind_undo">Reabrir</button>
+              <?php else: ?><button class="linklike small" name="action" value="remind_done">✔ Feito</button><?php endif; ?>
+              <button class="linklike small danger" name="action" value="remind_delete" data-confirm="Excluir este lembrete?">Excluir</button>
+            </form>
+          </div>
+          <?php endif; ?>
+        </div>
+      <?php endforeach; ?>
+      <form method="post" class="stack" data-remind-form>
+        <?= csrf_field() ?><input type="hidden" name="action" value="remind">
+        <div class="quick-dates">
+          <button type="button" class="chip" data-days="3">+3 dias</button>
+          <button type="button" class="chip" data-days="7">+7 dias</button>
+          <button type="button" class="chip" data-days="10">+10 dias</button>
+          <button type="button" class="chip" data-days="30">+30 dias</button>
+        </div>
+        <div class="dt-row">
+          <label>Data<input type="date" name="date" required min="<?= e(date('Y-m-d')) ?>"></label>
+          <label>Hora<input type="time" name="time" value="09:00"></label>
+        </div>
+        <label>O que fazer (opcional)<input name="note" maxlength="300" placeholder="Ex.: modelo C, perguntar da data do evento"></label>
+        <?php if ($users): ?>
+        <label>Avisar
+          <select name="user_id"><?php foreach ($users as $us): ?><option value="<?= (int) $us['id'] ?>" <?= (int) $us['id'] === (int) current_user()['id'] ? 'selected' : '' ?>><?= e($us['name']) ?></option><?php endforeach; ?></select>
+        </label>
+        <?php endif; ?>
+        <button class="btn" type="submit">Agendar</button>
+        <p class="small muted">Na data e hora marcadas chega um e-mail com os dados do lead. No celular, o Gmail avisa.</p>
+      </form>
+    </div>
 
     <form method="post" class="stack note-form">
       <?= csrf_field() ?><input type="hidden" name="action" value="note">

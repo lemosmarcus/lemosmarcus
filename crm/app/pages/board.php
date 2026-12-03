@@ -15,6 +15,7 @@ $all = leads($tab);
 $roles = tab_roles($tab);
 $hasStatus = $roles['status'] !== null;
 $stages = tab_stages($all);
+$reminderMap = pending_reminders_by_key($tab);
 $groups = array_fill_keys($stages, []);
 $noStatus = [];
 foreach ($all as $l) {
@@ -60,6 +61,7 @@ if ($noStatus) {
           <?php if ($l['contact']): ?><span class="kc-contact"><?= e(mb_strimwidth($l['contact'], 0, 70, '…')) ?></span><?php endif; ?>
           <?php if ($l['start']): ?><span class="kc-meta">📅 <?= e($l['start']) ?></span><?php endif; ?>
           <?php if ($l['city']): ?><span class="kc-meta"><?= e($l['city']) ?></span><?php endif; ?>
+          <?php if (isset($reminderMap[$l['key']])): $rd = $reminderMap[$l['key']]; ?><span class="kc-remind <?= $rd <= date('Y-m-d H:i') ? 'late' : '' ?>">⏰ Follow-up <?= e(format_due($rd)) ?></span><?php endif; ?>
           <?php if ($l['last_action']): ?><span class="kc-last"><?= e(mb_strimwidth($l['last_action'], 0, 90, '…')) ?></span><?php endif; ?>
           <span class="kc-icons">
             <?php if ($l['emails']): ?><span class="pill" title="Tem e-mail">E-mail</span><?php endif; ?>

@@ -20,7 +20,7 @@ $hasStatus = tab_roles($tab)['status'] !== null;
     <span class="muted small"><span data-visible-count><?= count($all) ?></span> de <?= count($all) ?> registros</span>
   </div>
   <div class="toolbar-actions">
-    <input type="search" class="search" placeholder="Buscar…" data-filter-rows aria-label="Buscar">
+    <input type="search" class="search" placeholder="Buscar…" data-filter-rows aria-label="Buscar" value="<?= e((string) ($_GET['q'] ?? '')) ?>">
     <?php if ($hasStatus): ?>
     <select data-filter-status aria-label="Filtrar por status">
       <option value="">Todos os status</option>

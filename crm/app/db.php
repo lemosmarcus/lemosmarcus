@@ -107,6 +107,24 @@ function migrate(PDO $pdo): void
                 headers TEXT NOT NULL
             );
         SQL,
+        2 => <<<SQL
+            CREATE TABLE reminders (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                created_by INTEGER,
+                tab TEXT NOT NULL,
+                row_key TEXT NOT NULL,
+                row_num INTEGER NOT NULL,
+                title TEXT NOT NULL,
+                due_at TEXT NOT NULL,
+                note TEXT,
+                notified_at TEXT,
+                done_at TEXT,
+                created_at TEXT NOT NULL
+            );
+            CREATE INDEX idx_reminders_due ON reminders(done_at, due_at);
+            CREATE INDEX idx_reminders_lead ON reminders(tab, row_key);
+        SQL,
     ];
     foreach ($migrations as $v => $sql) {
         if ($v > $version) {

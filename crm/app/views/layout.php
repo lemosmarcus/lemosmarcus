@@ -42,6 +42,8 @@ function layout_start(string $title, array $opts = []): void
   <nav class="mainnav" data-menu>
     <a class="<?= $active === 'board' ? 'on' : '' ?>" href="<?= e(url('board', $tab ? ['tab' => $tab] : [])) ?>">Kanban</a>
     <a class="<?= $active === 'list' ? 'on' : '' ?>" href="<?= e(url('list', $tab ? ['tab' => $tab] : [])) ?>">Lista</a>
+    <?php $dueN = reminders_due_count((int) $u['id']); ?>
+    <a class="<?= $active === 'followups' ? 'on' : '' ?>" href="<?= e(url('followups')) ?>">Follow-ups<?= $dueN ? ' <span class="badge" title="Follow-ups para hoje ou atrasados">' . $dueN . '</span>' : '' ?></a>
     <a class="<?= $active === 'templates' ? 'on' : '' ?>" href="<?= e(url('templates')) ?>">Modelos</a>
     <?php if ($u['role'] === 'admin'): ?>
       <a class="<?= $active === 'users' ? 'on' : '' ?>" href="<?= e(url('users')) ?>">Usuários</a>

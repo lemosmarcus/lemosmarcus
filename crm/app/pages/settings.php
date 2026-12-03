@@ -52,6 +52,10 @@ if (is_post()) {
             set_setting('google_account_email', '');
             flash('success', 'Conta Google desconectada.');
             break;
+        case 'reminders_run':
+            $n = send_due_reminders();
+            flash('success', $n ? "Lembretes enviados: $n." : 'Nenhum lembrete vencido para enviar.');
+            break;
         case 'sync':
             sync_sheet(true);
             flash('success', 'Planilha sincronizada: ' . count(crm_tabs()) . ' abas.');
@@ -209,6 +213,17 @@ layout_start('Configurações', ['active' => 'settings']);
     <label>Dias sem pedir o código no mesmo dispositivo<input type="number" name="trust_days" min="1" max="90" value="<?= e(setting('trust_days', '30')) ?>"></label>
     <div><button class="btn" type="submit">Salvar</button></div>
   </form>
+</section>
+<section class="card">
+  <h2>6. Lembretes de follow-up</h2>
+  <p class="small">Os avisos saem por e-mail, pelo Gmail conectado, para o e-mail de quem vai fazer o follow-up. Para saírem no horário certo, crie uma tarefa no <b>cPanel &gt; Cron Jobs</b> (gratuito), com a frequência “a cada 15 minutos” (<code>*/15 * * * *</code>) e este comando:</p>
+  <p><code class="secret">/usr/local/bin/php -q <?= e(CRM_ROOT) ?>/cron.php &gt;/dev/null 2&gt;&amp;1</code></p>
+  <?php $cronAt = (int) setting('reminders_cron_at', '0'); ?>
+  <p class="small <?= $cronAt && time() - $cronAt < 3600 ? '' : 'muted' ?>">
+    <?php if ($cronAt): ?>Último disparo pelo Cron Job: <?= e(date('d/m/Y H:i', $cronAt)) ?><?= time() - $cronAt < 3600 ? ' ✔ funcionando' : ' (parado há mais de 1 hora; confira o Cron Job)' ?>.
+    <?php else: ?>O Cron Job ainda não rodou. Enquanto isso, os avisos saem quando alguém abre o CRM.<?php endif; ?>
+  </p>
+  <form method="post" class="inline"><?= csrf_field() ?><button class="btn" name="action" value="reminders_run">Enviar agora os lembretes vencidos</button></form>
 </section>
 <?php
 layout_end();

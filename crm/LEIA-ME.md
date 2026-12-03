@@ -13,6 +13,7 @@ edição, mudança de status, inclusão de lead e envio de e-mail ou WhatsApp.
 - **E-mail pelo Gmail**: os modelos A a G e a variação para agências, exatamente como no script de tom de voz, rascunho no Gmail ou envio direto, um a um ou em massa, anexos (PDFs), resposta na mesma conversa para follow-ups e alertas do script (palavras proibidas, tamanho, `[colchetes]` não preenchidos).
 - **WhatsApp**: abre a conversa com a mensagem pronta (wa.me), um a um ou em sequência, e registra o envio na planilha.
 - **Usuários** com perfis Admin e Comercial, senha forte, bloqueio após tentativas erradas e **verificação em duas etapas por código enviado ao e-mail** do usuário (pelo Gmail conectado), pedida só em dispositivo novo ou a cada 30 dias. App autenticador opcional como plano B.
+- **Follow-ups agendados**: na ficha do lead, escolha a data e a hora (atalhos de +3, +7, +10 e +30 dias). Na hora marcada chega um e-mail pelo Gmail conectado com os dados do lead e o link para a ficha; no celular, o app do Gmail mostra a notificação. A página Follow-ups lista atrasados, de hoje e próximos (marcar feito, adiar 1 dia, adicionar ao Google Agenda), o menu mostra quantos estão vencidos e o Kanban marca os cartões com follow-up.
 - Status só avança com os envios (um WhatsApp de primeiro contato não faz um lead em follow-up voltar etapa).
 
 ## Requisitos
@@ -47,6 +48,14 @@ O banco é um arquivo SQLite em `data/crm.sqlite`. Faça backup da pasta `data/`
 Por que o localhost: o ModSecurity da HostGator bloqueia (erro 406 "Not Acceptable") requisições com endereços da web nos parâmetros, e o retorno do Google traz vários. Pelo mesmo motivo, o CRM envia os dados dos formulários codificados.
 
 Permissões pedidas: Sheets (ler e editar a planilha), Gmail compose (criar rascunhos e enviar) e Gmail metadata (ler só os cabeçalhos para responder na mesma conversa). O CRM não lê o conteúdo da sua caixa de entrada.
+
+## Lembretes no horário (Cron Job)
+
+No cPanel, em **Avançado > Cron Jobs**, adicione uma tarefa com a configuração "A cada 15 minutos" (`*/15 * * * *`) e o comando mostrado em **Configurações > 6. Lembretes de follow-up**, algo como:
+
+    /usr/local/bin/php -q /home/SEU_USUARIO/public_html/crm/cron.php >/dev/null 2>&1
+
+É gratuito no plano. Sem o Cron Job, os lembretes saem quando alguém abre o CRM.
 
 ## Ajustes
 

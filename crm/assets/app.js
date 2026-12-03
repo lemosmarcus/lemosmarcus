@@ -80,6 +80,18 @@
     setTimeout(() => { if (tmp.parentNode) tmp.parentNode.removeChild(tmp); }, 1000);
   });
 
+  // ---------- Agendar follow-up ----------
+  const rf = $('[data-remind-form]');
+  if (rf) {
+    $$('[data-days]', rf).forEach((b) => b.addEventListener('click', () => {
+      const d = new Date();
+      d.setDate(d.getDate() + parseInt(b.dataset.days, 10));
+      const pad = (n) => String(n).padStart(2, '0');
+      rf.elements.date.value = d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate());
+      $$('[data-days]', rf).forEach((x) => x.classList.toggle('on', x === b));
+    }));
+  }
+
   function autogrow(t) { t.style.height = 'auto'; t.style.height = Math.min(t.scrollHeight + 2, 900) + 'px'; }
   $$('textarea[data-autogrow]').forEach((t) => { autogrow(t); t.addEventListener('input', () => autogrow(t)); });
 
@@ -157,6 +169,7 @@
       if (visCount) visCount.textContent = n;
     };
     q && q.addEventListener('input', apply);
+    if (q && q.value) apply();
     st && st.addEventListener('change', apply);
     const bar = $('[data-bulkbar]');
     const upd = () => {

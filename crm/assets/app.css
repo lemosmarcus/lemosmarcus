@@ -251,3 +251,34 @@ body.bare { background: radial-gradient(1200px 600px at 10% -10%, #1d3f73 0%, va
   .bulkbar { top: 58px; }
   .bulkbar .btn { flex: 1; }
 }
+
+/* ---------- Follow-ups ---------- */
+.badge { display: inline-grid; place-items: center; min-width: 19px; height: 19px; padding: 0 5px; border-radius: 99px;
+  background: var(--accent); color: #fff; font: 700 .72rem/1 var(--font); margin-left: 3px; }
+.remind-box { border-top: 1px solid var(--line); margin-top: 14px; padding-top: 12px; }
+.remind-box h3 { font-size: .95rem; margin-bottom: 8px; }
+.remind-item { border-left: 3px solid var(--sky); background: #f6f8fc; border-radius: 6px; padding: 7px 10px; margin-bottom: 8px; font-size: .9rem; }
+.remind-item.late { border-color: var(--accent); background: var(--accent-soft); }
+.remind-item.done { border-color: var(--line); opacity: .7; }
+.remind-item .row-actions { gap: 12px; margin-top: 4px; }
+.linklike.small { color: var(--sky); padding: 0; font-size: .82rem; }
+.linklike.danger { color: var(--accent); }
+.quick-dates { display: flex; flex-wrap: wrap; gap: 6px; }
+.chip.on { background: var(--navy); color: #fff; border-color: var(--navy); }
+.dt-row { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr); gap: 10px; }
+.dt-row input { min-width: 0; }
+.kc-remind { font-size: .78rem; font-weight: 600; color: var(--sky); }
+.kc-remind.late { color: var(--accent); }
+.fu-group h2 .count { font-size: .8rem; color: var(--muted); background: var(--bg); border-radius: 99px; padding: 1px 8px; }
+.fu-atrasados { border-color: #f1b6bf; }
+.fu-atrasados h2 { color: var(--accent); }
+.fu-list { list-style: none; margin: 0; padding: 0; }
+.fu-item { display: grid; grid-template-columns: 1fr auto; gap: 6px 14px; padding: 12px 0; border-top: 1px solid var(--line); align-items: center; }
+.fu-item:first-child { border-top: 0; }
+.fu-item.done { opacity: .65; }
+.fu-main { display: grid; gap: 2px; }
+.fu-when { font-weight: 600; font-size: .9rem; white-space: nowrap; }
+.fu-actions { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 6px; }
+@media (max-width: 760px) {
+  .fu-item { grid-template-columns: 1fr; }
+}

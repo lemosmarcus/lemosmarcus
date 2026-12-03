@@ -57,6 +57,7 @@ require CRM_APP . '/sheets.php';
 require CRM_APP . '/templates.php';
 require CRM_APP . '/mailer.php';
 require CRM_APP . '/phones.php';
+require CRM_APP . '/reminders.php';
 
 // ---------------------------------------------------------------------------
 // Cabeçalhos de segurança
