@@ -138,6 +138,60 @@ function erro_upload($cod, $nome) {
         default: return "Não foi possível receber “$nome” (erro $cod).";
     }
 }
+function adicionar_arquivo($area_id, $fid, $nome, $tamanho) {
+    $novo = ['id' => $fid, 'nome' => $nome, 'tamanho' => $tamanho, 'enviado_em' => agora()->format(DATE_ATOM), 'downloads' => 0];
+    base_alterar(function (&$db) use ($area_id, $novo) {
+        foreach ($db['areas'] as &$a) if ($a['id'] === $area_id) $a['arquivos'][] = $novo;
+    });
+}
+function responder_json($dados, $status = 200) {
+    http_response_code($status);
+    header('Content-Type: application/json; charset=utf-8');
+    echo json_encode($dados, JSON_UNESCAPED_UNICODE);
+    exit;
+}
+// Recebe um pedaço de um arquivo grande. O navegador envia os pedaços em ordem;
+// o servidor junta tudo e, no último, coloca o arquivo na área.
+function receber_parte($db, $id) {
+    session_write_close();
+    @set_time_limit(0);
+    $area = area_por_id($db, $id);
+    $up = (string)($_POST['upload'] ?? '');
+    $nome = nome_seguro($_POST['nome'] ?? '');
+    $total = (int)($_POST['tamanho'] ?? -1);
+    $inicio = (int)($_POST['inicio'] ?? -1);
+    $parte = $_FILES['parte'] ?? null;
+    if (!$area) responder_json(['erro' => 'Área não encontrada.'], 404);
+    if (!preg_match('/^[a-f0-9]{16,40}$/', $up) || $total < 0 || $inicio < 0) responder_json(['erro' => 'Envio inválido.'], 400);
+    if (!in_array(extensao($nome), EXTENSOES_PERMITIDAS, true)) responder_json(['erro' => "“$nome”: tipo de arquivo não permitido."], 400);
+    if ($total > TAMANHO_MAXIMO_ARQUIVO) responder_json(['erro' => "“$nome” passa do tamanho máximo (" . tamanho_legivel(TAMANHO_MAXIMO_ARQUIVO) . ').'], 400);
+    if (!$parte || $parte['error'] !== UPLOAD_ERR_OK) responder_json(['erro' => 'Um pedaço do arquivo não chegou. Tentando de novo…', 'repetir' => true], 400);
+
+    $tmpdir = dir_dados('tmp');
+    foreach (glob($tmpdir . '/*.parte') ?: [] as $velho) if (filemtime($velho) < time() - 86400) @unlink($velho);
+    if ($inicio === 0) {
+        $livre = @disk_free_space($tmpdir);
+        if ($livre !== false && $livre < $total + 50 * 1024 * 1024) responder_json(['erro' => 'Sem espaço suficiente na hospedagem para este arquivo.'], 507);
+    }
+    $alvo = $tmpdir . '/' . $up . '.parte';
+    clearstatcache();
+    $atual = is_file($alvo) ? filesize($alvo) : 0;
+    $tam = (int)$parte['size'];
+    if ($atual === $inicio + $tam && $inicio + $tam < $total) responder_json(['ok' => true, 'recebido' => $atual]); // pedaço repetido
+    if ($atual !== $inicio) responder_json(['erro' => 'Fora de ordem.', 'recebido' => $atual], 409);
+    $in = fopen($parte['tmp_name'], 'rb');
+    $out = fopen($alvo, 'ab');
+    stream_copy_to_stream($in, $out);
+    fclose($in); fclose($out);
+    clearstatcache();
+    $atual = filesize($alvo);
+    if ($atual < $total) responder_json(['ok' => true, 'recebido' => $atual]);
+    if ($atual !== $total) { @unlink($alvo); responder_json(['erro' => "“$nome” chegou com tamanho diferente. Envie de novo."], 400); }
+    $fid = novo_id(8);
+    if (!@rename($alvo, dir_dados('arquivos/' . $id) . '/' . $fid)) responder_json(['erro' => "Falha ao salvar “$nome”."], 500);
+    adicionar_arquivo($id, $fid, $nome, $total);
+    responder_json(['ok' => true, 'concluido' => true, 'recebido' => $total]);
+}
 function apagar_pasta($d) {
     if (!is_dir($d)) return;
     foreach (scandir($d) as $f) if ($f !== '.' && $f !== '..') { is_dir("$d/$f") ? apagar_pasta("$d/$f") : @unlink("$d/$f"); }
@@ -162,6 +216,22 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if (!csrf_ok()) { flash('erro', 'Sessão expirada. Tente novamente.'); header('Location: ./'); exit; }
     $acao = $_POST['acao'] ?? '';
     $id = (string)($_POST['id'] ?? '');
+
+    if ($acao === 'parte') receber_parte($db, $id);
+
+    if ($acao === 'importar') {
+        $area = area_por_id($db, $id);
+        $nome = nome_seguro($_POST['arquivo'] ?? '');
+        $origem = dir_dados('entrada') . '/' . $nome;
+        if (!$area || !is_file($origem)) { flash('erro', 'Arquivo não encontrado na pasta de entrada.'); voltar_area($id, '#arquivos'); }
+        if (!in_array(extensao($nome), EXTENSOES_PERMITIDAS, true)) { flash('erro', '“' . h($nome) . '”: tipo de arquivo não permitido.'); voltar_area($id, '#arquivos'); }
+        $fid = novo_id(8);
+        $destino = dir_dados('arquivos/' . $id) . '/' . $fid;
+        if (!@rename($origem, $destino)) { flash('erro', 'Não foi possível mover “' . h($nome) . '”.'); voltar_area($id, '#arquivos'); }
+        adicionar_arquivo($id, $fid, $nome, filesize($destino));
+        flash('ok', '“' . h($nome) . '” adicionado à área.');
+        voltar_area($id, '#arquivos');
+    }
 
     if ($acao === 'sair') {
         unset($_SESSION['admin']); session_regenerate_id(true);
@@ -483,7 +553,13 @@ if ($p === 'area') {
         <h1><?= $nova ? 'Nova área' : h($a['evento']) ?></h1>
         <?php if (!$nova): ?><a class="btn alt" href="<?= h(url('area.php?previa=' . rawurlencode($a['id']))) ?>">Ver como o cliente</a><?php endif; ?>
       </div>
-      <?php avisos_flash(); ?>
+      <?php
+        if (!$nova && isset($_GET['enviados'])) {
+            $qt = max(1, (int)$_GET['enviados']);
+            echo '<p class="aviso-box ok" role="status">' . $qt . ($qt === 1 ? ' arquivo enviado.' : ' arquivos enviados.') . '</p>';
+        }
+        avisos_flash();
+      ?>
     </div></section>
 
     <?php if (!$nova): $st = status_area($a); $fim = fim_do_acesso($a);
@@ -545,15 +621,29 @@ if ($p === 'area') {
         <?php endforeach; ?>
       </ul>
       <?php else: ?><p>Nenhum arquivo enviado ainda.</p><?php endif; ?>
-      <form method="post" enctype="multipart/form-data" class="upload" data-upload>
+      <form method="post" enctype="multipart/form-data" class="upload" data-upload data-parte="<?= (int)tamanho_parte() ?>" data-max="<?= (int)TAMANHO_MAXIMO_ARQUIVO ?>">
         <?= csrf_campo() ?><input type="hidden" name="acao" value="enviar_arquivos"><input type="hidden" name="id" value="<?= h($a['id']) ?>">
         <label class="soltar">
           <input type="file" name="arquivos[]" multiple required accept="<?= h('.' . implode(',.', EXTENSOES_PERMITIDAS)) ?>">
-          <span><b>Escolha ou arraste os arquivos aqui</b><br>PDF, PowerPoint, Keynote, vídeos, imagens e outros. Limite do servidor: <?= h(tamanho_legivel(limite_upload_bytes())) ?> por envio.</span>
+          <span><b>Escolha ou arraste os arquivos aqui</b><br>PDF, PowerPoint, Keynote, vídeos, imagens e outros. Até <?= h(tamanho_legivel(TAMANHO_MAXIMO_ARQUIVO)) ?> por arquivo. Arquivos grandes são enviados em partes; não feche a página durante o envio.</span>
         </label>
         <div class="progresso" hidden><span></span></div>
+        <p class="progresso-txt" aria-live="polite"></p>
         <button class="btn escuro" type="submit">Enviar arquivos</button>
       </form>
+      <?php $entrada = array_values(array_filter(scandir(dir_dados('entrada')) ?: [], function ($n) { return $n[0] !== '.' && is_file(dir_dados('entrada') . '/' . $n); })); ?>
+      <details class="ftp" <?= $entrada ? 'open' : '' ?>>
+        <summary>Enviar pelo Gerenciador de Arquivos ou FTP<?= $entrada ? ' (' . count($entrada) . ' arquivo(s) aguardando)' : '' ?></summary>
+        <p>Alternativa para arquivos muito grandes: envie para a pasta <code>apresentacoes/dados/entrada/</code> pelo cPanel ou por FTP e adicione aqui.</p>
+        <?php if ($entrada): ?>
+        <ul class="entrada-lista">
+          <?php foreach ($entrada as $n): ?>
+          <li><span><b><?= h($n) ?></b> · <?= h(tamanho_legivel(filesize(dir_dados('entrada') . '/' . $n))) ?></span>
+            <form method="post" class="inline"><?= csrf_campo() ?><input type="hidden" name="acao" value="importar"><input type="hidden" name="id" value="<?= h($a['id']) ?>"><input type="hidden" name="arquivo" value="<?= h($n) ?>"><button class="btn" type="submit">Adicionar a esta área</button></form></li>
+          <?php endforeach; ?>
+        </ul>
+        <?php else: ?><p class="opc">Nenhum arquivo na pasta de entrada.</p><?php endif; ?>
+      </details>
     </div></section>
     <?php endif; ?>
 

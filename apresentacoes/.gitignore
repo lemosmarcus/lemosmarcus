@@ -1,2 +1,5 @@
 dados/*
 !dados/.htaccess
+!dados/entrada/
+dados/entrada/*
+!dados/entrada/LEIA-ME.txt

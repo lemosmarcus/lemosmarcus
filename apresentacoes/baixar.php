@@ -28,11 +28,19 @@ function cabecalho_download($nome, $tamanho) {
     header('Cache-Control: private, no-store');
     if ($tamanho !== null) header('Content-Length: ' . $tamanho);
 }
-function enviar_arquivo($caminho) {
+function enviar_arquivo($caminho, $inicio = 0, $fim = null) {
     @set_time_limit(0);
+    ignore_user_abort(false);
     while (ob_get_level()) ob_end_clean();
+    $fim = $fim === null ? filesize($caminho) - 1 : $fim;
     $h = fopen($caminho, 'rb');
-    while (!feof($h)) { echo fread($h, 1048576); flush(); }
+    fseek($h, $inicio);
+    $resta = $fim - $inicio + 1;
+    while ($resta > 0 && !feof($h) && !connection_aborted()) {
+        $bloco = fread($h, (int)min(1048576, $resta));
+        echo $bloco; flush();
+        $resta -= strlen($bloco);
+    }
     fclose($h);
 }
 function contar($area_id, array $ids, $admin) {
@@ -48,7 +56,7 @@ function contar($area_id, array $ids, $admin) {
 }
 
 if (isset($_GET['todos'])) {
-    if (!class_exists('ZipArchive') || empty($area['arquivos'])) { http_response_code(404); exit('Indisponível.'); }
+    if (!class_exists('ZipArchive') || empty($area['arquivos']) || array_sum(array_column($area['arquivos'], 'tamanho')) > ZIP_MAXIMO) { http_response_code(404); exit('Indisponível.'); }
     $tmp = dir_dados('tmp') . '/' . novo_id() . '.zip';
     $zip = new ZipArchive();
     $zip->open($tmp, ZipArchive::CREATE);
@@ -78,9 +86,21 @@ foreach ($area['arquivos'] ?? [] as $f) {
     if (hash_equals($f['id'], $id)) {
         $caminho = $pasta . '/' . $f['id'];
         if (!is_file($caminho)) break;
-        contar($area['id'], [$f['id']], $admin);
-        cabecalho_download($f['nome'], filesize($caminho));
-        enviar_arquivo($caminho);
+        $tam = filesize($caminho);
+        $ini = 0; $fim = $tam - 1;
+        // Downloads retomáveis: o navegador pode continuar de onde parou.
+        if (isset($_SERVER['HTTP_RANGE']) && preg_match('/^bytes=(\d*)-(\d*)$/', trim($_SERVER['HTTP_RANGE']), $m) && ($m[1] !== '' || $m[2] !== '')) {
+            if ($m[1] === '') { $ini = max(0, $tam - (int)$m[2]); }
+            else { $ini = (int)$m[1]; if ($m[2] !== '') $fim = min($fim, (int)$m[2]); }
+            if ($ini > $fim || $ini >= $tam) { http_response_code(416); header("Content-Range: bytes */$tam"); exit; }
+            http_response_code(206);
+            header("Content-Range: bytes $ini-$fim/$tam");
+        } else {
+            contar($area['id'], [$f['id']], $admin);
+        }
+        cabecalho_download($f['nome'], $fim - $ini + 1);
+        header('Accept-Ranges: bytes');
+        enviar_arquivo($caminho, $ini, $fim);
         exit;
     }
 }

@@ -32,22 +32,9 @@
     f.addEventListener('submit', function (e) { if (!confirm(f.dataset.confirmar)) e.preventDefault(); });
   });
 
-  // Copiar textos
-  document.addEventListener('click', function (e) {
-    var b = e.target.closest('[data-copiar],[data-copiar-de]');
-    if (!b) return;
-    var el = b.dataset.copiarDe && document.getElementById(b.dataset.copiarDe);
-    var t = el ? el.innerText : b.dataset.copiar;
-    var o = b.dataset.rotulo || (b.dataset.rotulo = b.textContent);
-    function fim(m) { b.textContent = m; clearTimeout(b._t); b._t = setTimeout(function () { b.textContent = o; }, 2500); }
-    function velho() {
-      var a = document.createElement('textarea'); a.value = t; document.body.appendChild(a); a.select();
-      var k = false; try { k = document.execCommand('copy'); } catch (x) {} a.remove(); fim(k ? 'Copiado' : 'Selecione e copie');
-    }
-    if (navigator.clipboard && window.isSecureContext) navigator.clipboard.writeText(t).then(function () { fim('Copiado'); }, velho); else velho();
-  });
-
-  // Envio de arquivos com barra de progresso e arrastar-e-soltar
+  // Envio de arquivos em partes, com barra de progresso, arrastar-e-soltar e
+  // nova tentativa automática se a conexão oscilar. Assim o tamanho do arquivo
+  // não depende do limite de upload do servidor.
   document.querySelectorAll('form[data-upload]').forEach(function (f) {
     var zona = f.querySelector('.soltar'), input = f.querySelector('input[type=file]'), txt = zona.querySelector('span');
     var original = txt.innerHTML;
@@ -60,25 +47,77 @@
       txt.textContent = n === 1 ? nomes[0] : n + ' arquivos: ' + nomes.join(', ');
     });
     f.addEventListener('submit', function (e) {
-      if (!window.FormData || !input.files.length) return;
+      if (!window.FormData || !window.Blob || !input.files.length) return;
       e.preventDefault();
-      var barra = f.querySelector('.progresso'), btn = f.querySelector('button[type=submit]');
-      barra.hidden = false; btn.disabled = true; btn.textContent = 'Enviando…';
-      var x = new XMLHttpRequest();
-      x.open('POST', f.action || location.href);
-      x.upload.onprogress = function (ev) {
-        if (ev.lengthComputable) { var p = Math.round(ev.loaded / ev.total * 100); barra.firstElementChild.style.width = p + '%'; btn.textContent = 'Enviando… ' + p + '%'; }
-      };
-      x.setRequestHeader('X-Envio', '1');
-      x.onload = function () {
-        var d = (x.responseText || '').trim();
-        if (d.charAt(0) !== '?') { location.reload(); return; }
-        var u = new URL(d, location.href);
-        if (u.href.split('#')[0] === location.href.split('#')[0]) { location.hash = u.hash; location.reload(); }
-        else location.href = u.href;
-      };
-      x.onerror = function () { alert('A conexão caiu durante o envio. Tente de novo.'); btn.disabled = false; btn.textContent = 'Enviar arquivos'; };
-      x.send(new FormData(f));
+      var barra = f.querySelector('.progresso'), btn = f.querySelector('button[type=submit]'), info = f.querySelector('.progresso-txt');
+      var PARTE = parseInt(f.dataset.parte, 10) || 2097152, MAX = parseFloat(f.dataset.max) || Infinity;
+      var arquivos = Array.prototype.slice.call(input.files);
+      var total = arquivos.reduce(function (t, x) { return t + x.size; }, 0), enviado = 0, erros = [];
+      var campo = function (n) { var el = f.querySelector('[name=' + n + ']'); return el ? el.value : ''; };
+      function mb(b) { return b >= 1073741824 ? (b / 1073741824).toFixed(2).replace('.', ',') + ' GB' : Math.round(b / 1048576) + ' MB'; }
+      function progresso(nome) {
+        var p = total ? Math.floor(enviado / total * 100) : 100;
+        barra.firstElementChild.style.width = p + '%';
+        btn.textContent = 'Enviando… ' + p + '%';
+        info.textContent = nome + ' — ' + mb(enviado) + ' de ' + mb(total);
+      }
+      function idUpload() {
+        var r = new Uint8Array(12), s = ''; crypto.getRandomValues(r);
+        for (var i = 0; i < r.length; i++) s += ('0' + r[i].toString(16)).slice(-2);
+        return s;
+      }
+      function enviarParte(dados, tentativa) {
+        return new Promise(function (ok, falha) {
+          var x = new XMLHttpRequest();
+          x.open('POST', f.action || location.href);
+          x.setRequestHeader('X-Envio', '1');
+          x.timeout = 300000;
+          x.onload = function () {
+            var r = {}; try { r = JSON.parse(x.responseText); } catch (err) {}
+            if (x.status === 200 && r.ok) ok(r); else falha({ r: r, status: x.status });
+          };
+          x.onerror = x.ontimeout = function () { falha({ rede: true }); };
+          x.send(dados);
+        }).catch(function (er) {
+          var repetir = er.rede || (er.r && er.r.repetir) || er.status >= 500 && er.status !== 507;
+          if (repetir && tentativa < 6) {
+            info.textContent = 'A conexão oscilou. Tentando de novo (' + tentativa + '/5)…';
+            return new Promise(function (r) { setTimeout(r, 2000 * tentativa); }).then(function () { return enviarParte(dados, tentativa + 1); });
+          }
+          throw er;
+        });
+      }
+      function enviarArquivo(arq) {
+        if (arq.size > MAX) { erros.push('“' + arq.name + '” passa do tamanho máximo.'); enviado += arq.size; return Promise.resolve(); }
+        var up = idUpload(), base = enviado;
+        function proxima(inicio) {
+          var fim = Math.min(inicio + PARTE, arq.size), fd = new FormData();
+          fd.append('csrf', campo('csrf')); fd.append('acao', 'parte'); fd.append('id', campo('id'));
+          fd.append('upload', up); fd.append('nome', arq.name); fd.append('tamanho', arq.size); fd.append('inicio', inicio);
+          fd.append('parte', arq.slice(inicio, fim), 'parte');
+          return enviarParte(fd, 1).then(function (r) {
+            enviado = base + r.recebido; progresso(arq.name);
+            if (r.concluido || r.recebido >= arq.size) return;
+            return proxima(r.recebido);
+          }, function (er) {
+            if (er.status === 409 && er.r && typeof er.r.recebido === 'number') return proxima(er.r.recebido);
+            erros.push((er.r && er.r.erro) || ('Falha ao enviar “' + arq.name + '”.'));
+            enviado = base + arq.size;
+          });
+        }
+        return proxima(0);
+      }
+      window.onbeforeunload = function () { return 'O envio ainda não terminou.'; };
+      barra.hidden = false; btn.disabled = true; input.disabled = true; progresso(arquivos[0].name);
+      arquivos.reduce(function (p, arq) { return p.then(function () { return enviarArquivo(arq); }); }, Promise.resolve())
+        .then(function () {
+          window.onbeforeunload = null;
+          if (erros.length) alert(erros.join('\n'));
+          var enviados = arquivos.length - erros.length;
+          var u = new URL(location.href); u.hash = 'arquivos';
+          if (enviados > 0) u.searchParams.set('enviados', enviados);
+          location.href = u.href; location.reload();
+        });
     });
   });
 })();

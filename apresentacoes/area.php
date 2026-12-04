@@ -82,7 +82,7 @@ topo($area['evento'], ['classe' => 'cliente', 'nav' => $nav]);
 <div class="w">
   <div class="arquivos-topo">
     <h2>Arquivos para download</h2>
-    <?php if (count($arquivos) > 1 && class_exists('ZipArchive')): ?>
+    <?php if (count($arquivos) > 1 && class_exists('ZipArchive') && array_sum(array_column($arquivos, 'tamanho')) <= ZIP_MAXIMO): ?>
       <a class="btn escuro" href="<?= h(url('baixar.php?todos=1' . $q)) ?>">Baixar todos (ZIP)</a>
     <?php endif; ?>
   </div>

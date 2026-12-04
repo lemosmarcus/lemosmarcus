@@ -1,0 +1,8 @@
+Pasta de ENTRADA (envio por FTP ou Gerenciador de Arquivos).
+
+Coloque aqui, pelo cPanel (Gerenciador de Arquivos) ou por um programa de FTP,
+os arquivos muito grandes. Depois, no painel, abra a área do cliente, vá em
+"Arquivos" > "Enviar pelo Gerenciador de Arquivos ou FTP" e clique em
+"Adicionar a esta área". O arquivo sai desta pasta e entra na área do cliente.
+
+Esta pasta é bloqueada para acesso pela web.

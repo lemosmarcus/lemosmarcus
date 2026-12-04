@@ -210,3 +210,13 @@
 }
 .ml.ap.entrada main{display:flex;flex-direction:column;background:var(--preto)}
 .ml.ap.entrada footer .legal{border-top:1px solid #333;padding-top:24px}
+.ml.admin .progresso-txt{font-size:14px;color:var(--cinza);min-height:1.4em}
+.ml.admin .ftp{margin-top:28px;max-width:760px;border-top:1px solid #ccc;padding-top:16px;font-size:15px}
+.ml.admin .ftp summary{font:600 15px/1.4 'Montserrat',sans-serif;display:list-item;list-style:disclosure-closed;cursor:pointer}
+.ml.admin .ftp[open] summary{list-style:disclosure-open}
+.ml.admin .ftp summary::after{content:none}
+.ml.admin .ftp p{margin-top:10px}
+.ml.admin .ftp code{background:var(--branco);padding:2px 6px}
+.ml.admin ul.entrada-lista{list-style:none;margin-top:12px}
+.ml.admin .entrada-lista li{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:12px;padding:10px 0;border-bottom:1px solid #ddd}
+.ml.admin .entrada-lista .btn{padding:8px 16px;font-size:14px}

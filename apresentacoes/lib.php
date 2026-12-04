@@ -94,6 +94,13 @@ function limite_upload_bytes() {
     return min($a, $b);
 }
 
+// Tamanho de cada pedaço no envio em partes: abaixo do limite do servidor, entre 1 e 16 MB.
+function tamanho_parte() {
+    $lim = limite_upload_bytes();
+    if ($lim <= 0) $lim = 2 * 1024 * 1024;
+    return (int)max(1024 * 1024, min(16 * 1024 * 1024, $lim - 256 * 1024));
+}
+
 /* ---------- Armazenamento (JSON com trava) ---------- */
 
 function dir_dados($sub = '') {

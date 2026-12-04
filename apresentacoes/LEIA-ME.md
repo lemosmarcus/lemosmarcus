@@ -27,12 +27,41 @@ identidade visual é a mesma do www.marcuslemos.com. Não precisa de banco de da
    confirme com o código que chega em **falecomigo@marcuslemos.com**.
    Faça isso logo após enviar os arquivos.
 
-### Limite de tamanho dos arquivos
+### Arquivos grandes (1 GB ou mais)
 
-O `.user.ini` pede até 512 MB por envio. Se o painel mostrar um limite menor
-(aparece na caixa de envio), ajuste em cPanel → **MultiPHP INI Editor**:
-`upload_max_filesize = 512M`, `post_max_size = 520M`, `max_execution_time = 600`.
-Para arquivos muito grandes, envie um por vez.
+O painel envia os arquivos **em pedaços pequenos** (envio em partes). Por isso
+o tamanho do arquivo **não depende** do limite de upload do servidor: dá para
+enviar uma PPT de 1 GB ou mais mesmo com o limite padrão da HostGator, e o
+envio **continua sozinho** se a conexão oscilar no meio. O limite por arquivo é
+de 5 GB (ajustável em `TAMANHO_MAXIMO_ARQUIVO`, no `config.php`).
+
+Não é preciso mexer no `upload_max_filesize`. Só não feche a aba durante o envio.
+
+**Alternativa por FTP / Gerenciador de Arquivos** (útil quando um computador
+bloqueia envios pelo navegador — veja abaixo): coloque o arquivo na pasta
+`apresentacoes/dados/entrada/` pelo cPanel → Gerenciador de Arquivos, ou por um
+programa de FTP. Depois, no painel, abra a área, vá em *Arquivos → Enviar pelo
+Gerenciador de Arquivos ou FTP* e clique em **Adicionar a esta área**.
+
+### Se o seu computador (ex.: do trabalho) bloqueia uploads
+
+Computadores corporativos às vezes impedem o envio de arquivos pelo navegador.
+Opções, da mais simples à mais técnica:
+
+1. **Envie de outro aparelho / rede.** Pelo celular (usando 4G/5G, fora do
+   Wi-Fi da empresa) ou de casa, o painel funciona igual. É o caminho mais
+   garantido.
+2. **Gerenciador de Arquivos do cPanel.** Entre no cPanel da HostGator pelo
+   navegador, abra o Gerenciador de Arquivos e envie o arquivo para
+   `public_html/apresentacoes/dados/entrada/`. Depois adicione-o pelo painel
+   (passo acima). Como é o site da hospedagem (e não um site "de fora"), muitos
+   bloqueios corporativos deixam passar — mas não todos.
+3. **Programa de FTP** (FileZilla, por exemplo), se a empresa permitir, para a
+   mesma pasta `dados/entrada/`.
+
+Se o bloqueio for total (a empresa barra qualquer envio, inclusive ao cPanel),
+não há como contornar só pelo site: use o celular ou um computador pessoal.
+Posso, se quiser, criar um envio por link protegido ou outra alternativa.
 
 ### Recomendado: e-mails fora do spam
 
