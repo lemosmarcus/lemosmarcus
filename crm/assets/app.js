@@ -647,6 +647,53 @@
     });
   }
 
+  // ---------- Convite no LinkedIn (nota pronta + perfil em um clique) ----------
+  async function copyText(text, area) {
+    try { await navigator.clipboard.writeText(text); return true; } catch (e) { /* sem permissão: tenta o modo antigo */ }
+    try { area.focus(); area.select(); return document.execCommand('copy'); } catch (e) { return false; }
+  }
+  document.addEventListener('click', (ev) => {
+    const btn = ev.target.closest('[data-li-invite]');
+    if (!btn) return;
+    const li = btn.closest('li');
+    let box = li.querySelector('.li-invite');
+    if (box) { box.remove(); return; }
+    const LIMIT = 200;
+    box = document.createElement('div');
+    box.className = 'li-invite stack';
+    box.innerHTML = '<textarea rows="6"></textarea>'
+      + '<p class="small muted"><span data-li-count></span> · Limite do LinkedIn na conta gratuita: ' + LIMIT + ' caracteres.</p>'
+      + '<div class="row-actions"><button type="button" class="btn btn-primary btn-sm" data-li-go>Copiar nota e abrir o perfil</button>'
+      + '<button type="button" class="btn btn-sm" data-li-done>Registrar convite enviado</button></div>'
+      + '<p class="small muted">No LinkedIn: Conectar → Adicionar nota → Ctrl+V → Enviar. Confira se é a pessoa certa (cargo e empresa) antes de enviar.</p>';
+    li.appendChild(box);
+    const area = $('textarea', box);
+    const count = $('[data-li-count]', box);
+    area.value = btn.dataset.note || '';
+    const upd = () => {
+      const n = area.value.length;
+      count.textContent = n + ' caractere(s)';
+      count.className = n > LIMIT ? 'warn-text' : '';
+    };
+    area.addEventListener('input', upd);
+    upd();
+    $('[data-li-go]', box).addEventListener('click', async () => {
+      const ok = await copyText(area.value, area);
+      window.open(btn.dataset.url, '_blank', 'noopener');
+      toast(ok ? 'Nota copiada. No LinkedIn, cole em "Adicionar nota".' : 'Não consegui copiar sozinho: selecione o texto e copie.', !ok);
+    });
+    $('[data-li-done]', box).addEventListener('click', async (e) => {
+      const b = e.currentTarget;
+      b.disabled = true;
+      try {
+        await api('linkedin', { tab: btn.dataset.tab, row: +btn.dataset.row, key: btn.dataset.key, name: btn.dataset.name, text: area.value });
+        toast('Convite registrado no histórico do lead.');
+        btn.textContent = '✓ Convidado';
+        box.remove();
+      } catch (err) { b.disabled = false; toast(err.message, true); }
+    });
+  });
+
   // ---------- Edição de modelo ----------
   const ch = $('[data-channel]');
   if (ch) {

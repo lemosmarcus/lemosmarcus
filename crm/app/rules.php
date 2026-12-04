@@ -396,7 +396,8 @@ function lead_event_sentence(array $lead): ?array
         $s = 'Vi que vocês ' . ($future ? 'vão realizar ' : 'realizaram ') . $ref
             . ($pub !== '' ? ', que ' . ($future ? 'vai reunir ' : 'reuniu ') . $pub : '') . '.'
             . $close . ($pub !== '' ? 'desse público e pode acrescentar ao conteúdo das próximas edições.' : 'do público de vocês e pode acrescentar ao conteúdo das próximas edições.');
-        return ['text' => $s, 'event' => $name];
+        $hook = 'Vi que vocês ' . ($future ? 'vão realizar ' : 'realizaram ') . $ref . '.';
+        return ['text' => $s, 'event' => $name, 'hook' => $hook];
     }
 
     // 2. Observações do tipo "Promove o encontro Gente & Gestão"
@@ -404,7 +405,8 @@ function lead_event_sentence(array $lead): ?array
     if ($obs !== '' && preg_match('/\b(promove|realiza|organiza)\s+(o|a|os|as)\s+([^.;\n(]{3,70})/iu', $obs, $m)) {
         $verb = ['promove' => 'promovem', 'realiza' => 'realizam', 'organiza' => 'organizam'][mb_strtolower($m[1])];
         $ev = trim($m[3]);
-        return ['text' => 'Vi que vocês ' . $verb . ' ' . mb_strtolower($m[2]) . ' ' . $ev . '.' . $close . 'do público de vocês e pode acrescentar ao conteúdo das próximas edições.', 'event' => $ev];
+        $hook = 'Vi que vocês ' . $verb . ' ' . mb_strtolower($m[2]) . ' ' . $ev . '.';
+        return ['text' => $hook . $close . 'do público de vocês e pode acrescentar ao conteúdo das próximas edições.', 'event' => $ev, 'hook' => $hook];
     }
     return null;
 }
@@ -594,6 +596,34 @@ function lead_org_links(array $lead): array
     return ['org' => $org, 'site' => $site, 'instagram' => $insta];
 }
 
+/**
+ * Nota do convite de conexão no LinkedIn. O texto vem de Modelos > Convite no
+ * LinkedIn ({{Nome}} = primeiro nome, {{Gancho}} = frase sobre o evento ou a
+ * organização, {{Empresa}}). O LinkedIn aceita até 200 caracteres na conta
+ * gratuita; se passar, a nota sai sem o gancho.
+ */
+const LINKEDIN_NOTE_LIMIT = 200;
+const LINKEDIN_NOTE_DEFAULT = 'Olá, {{Nome}}, tudo bem? {{Gancho}} Será um prazer me conectar com você.';
+
+function linkedin_note(array $lead, string $person): string
+{
+    $tpl = (string) setting('linkedin_note', '') ?: LINKEDIN_NOTE_DEFAULT;
+    $first = explode(' ', trim($person))[0] ?? '';
+    $org = short_org_name((string) ($lead['fields']['Entidade'] ?? '') ?: (string) $lead['title']);
+    $ev = lead_event_sentence($lead);
+    $hook = $ev['hook'] ?? ($org !== '' ? 'Encontrei o seu perfil ao pesquisar sobre ' . $org . '.' : '');
+    $fill = function (string $hook) use ($tpl, $first, $org): string {
+        $t = strtr($tpl, ['{{Nome}}' => $first, '{{Gancho}}' => $hook, '{{Empresa}}' => $org]);
+        return trim(preg_replace('/ {2,}/', ' ', $t));
+    };
+    $note = $fill($hook);
+    if (mb_strlen($note) > LINKEDIN_NOTE_LIMIT && $hook !== '') {
+        $short = $fill('');
+        $note = mb_strlen($short) <= LINKEDIN_NOTE_LIMIT ? $short : $note;
+    }
+    return $note;
+}
+
 /** Bloco "Organização" (site, Instagram, dados) e "Pessoas no LinkedIn" para o card do lead e a tela do e-mail. */
 function lead_org_html(array $lead, bool $compact = false): string
 {
@@ -629,6 +659,8 @@ function lead_org_html(array $lead, bool $compact = false): string
                 . ($p['role'] !== '' ? ' <span class="muted small">· ' . e($p['role']) . '</span>' : '')
                 . ($p['check'] ? ' <span class="warn-text small">⚠ o endereço do perfil não tem esse nome: confira</span>' : '')
                 . (!$p['profile'] ? ' <span class="muted small">(busca por nome e ' . ($p['person'] ? 'organização' : 'área') . ')</span>' : '')
+                . ($p['person'] ? ' <button type="button" class="btn btn-sm" data-li-invite data-url="' . e($p['url']) . '" data-name="' . e($p['name']) . '" data-note="' . e(linkedin_note($lead, $p['name'])) . '"'
+                    . ' data-tab="' . e((string) $lead['tab']) . '" data-row="' . (int) $lead['row'] . '" data-key="' . e((string) $lead['key']) . '">🤝 Convidar</button>' : '')
                 . '</li>';
         }
         $h .= '</ul>';

@@ -9,6 +9,12 @@ if (is_post()) {
     require_admin();
     csrf_check();
     $act = $_POST['action'] ?? '';
+    if ($act === 'li_note') {
+        $note = trim(str_replace(["\r\n", "\n"], ' ', (string) ($_POST['li_note'] ?? '')));
+        set_setting('linkedin_note', $note !== '' ? $note : null);
+        flash('success', 'Texto do convite no LinkedIn salvo.');
+        redirect(url('templates'));
+    }
     if ($act === 'delete') {
         db()->prepare('DELETE FROM templates WHERE id = ?')->execute([(int) $_POST['id']]);
         flash('success', 'Modelo excluído.');
@@ -91,5 +97,19 @@ if ($editId !== null && $admin):
     <?php endforeach; ?>
     </div>
   <?php endforeach; ?>
+  <h2 class="section">Convite no LinkedIn</h2>
+  <div class="card stack">
+    <p class="small">Nota que acompanha o convite de conexão. No card do lead, o botão <b>🤝 Convidar</b> ao lado de cada pessoa mostra a nota já preenchida, copia o texto e abre o perfil; aí é só clicar em Conectar, Adicionar nota e colar.</p>
+    <p class="small muted">{{Nome}} vira o primeiro nome da pessoa; {{Gancho}}, uma frase sobre o evento que a organização realizou (ou "Encontrei o seu perfil ao pesquisar sobre…"); {{Empresa}}, o nome da organização. Limite do LinkedIn na conta gratuita: <?= LINKEDIN_NOTE_LIMIT ?> caracteres. Se passar, a nota sai sem o gancho.</p>
+    <?php if ($admin): ?>
+    <form method="post" class="stack">
+      <?= csrf_field() ?>
+      <textarea name="li_note" rows="3"><?= e((string) setting('linkedin_note', '') ?: LINKEDIN_NOTE_DEFAULT) ?></textarea>
+      <div class="row-actions"><button class="btn btn-primary" name="action" value="li_note">Salvar</button></div>
+    </form>
+    <?php else: ?>
+    <p class="tpl-body"><?= e((string) setting('linkedin_note', '') ?: LINKEDIN_NOTE_DEFAULT) ?></p>
+    <?php endif; ?>
+  </div>
 <?php endif;
 layout_end();

@@ -127,6 +127,14 @@ switch ($action) {
         json_out(['ok' => true]);
     }
 
+    case 'linkedin': {
+        $lead = api_lead($in);
+        $name = trim((string) ($in['name'] ?? ''));
+        record_lead_action($lead, 'linkedin', 'Convite no LinkedIn enviado' . ($name !== '' ? ' a ' . $name : '') . ' em ' . today_br(), null,
+            ['name' => $name, 'text' => mb_substr((string) ($in['text'] ?? ''), 0, 1000)]);
+        json_out(['ok' => true]);
+    }
+
     case 'sync': {
         sync_sheet(true);
         json_out(['ok' => true]);

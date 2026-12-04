@@ -354,3 +354,7 @@ li.t-reply { border-left-color: #079455; } li.t-bounce { border-left-color: #b42
 
 .bulkbar.idle { background: #eef1f6; color: #344054; }
 .bulkbar .btn:disabled { opacity: .55; cursor: not-allowed; }
+
+.li-people li { margin-bottom: .35rem; }
+.li-invite { margin: .4rem 0 .6rem; padding: .6rem; background: #f6f8fb; border: 1px solid #e3e8ef; border-radius: 8px; }
+.li-invite textarea { width: 100%; }
