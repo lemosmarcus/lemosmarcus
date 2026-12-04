@@ -116,8 +116,33 @@ Na área, aparecem os downloads por arquivo e os últimos acessos com IP.
 
 **Ver como o cliente:** botão na página da área (pré-visualização sem login).
 
-**Esqueci a senha do painel:** na tela de entrada, *Esqueci a senha*; o código
-vai para o e-mail definido em `EMAIL_ADMIN` no `config.php`.
+**Esqueci a senha do painel:** na tela de entrada, clique em *Esqueci a senha*,
+defina uma senha nova e confirme com o código enviado para o e-mail em
+`EMAIL_ADMIN` (`config.php`). Não é preciso saber a senha antiga.
+
+### Recuperar o acesso de admin (passo a passo)
+
+1. Abra `www.marcuslemos.com/apresentacoes/admin/` e clique em **Esqueci a senha**.
+2. Digite uma **senha nova** (mínimo 10 caracteres) duas vezes e clique em
+   *Enviar código*.
+3. Pegue o **código de 6 dígitos** enviado para **falecomigo@marcuslemos.com**
+   (confira também o spam) e confirme. Pronto, a senha nova passa a valer.
+
+**Se o código por e-mail não chegar:** o mesmo código também é gravado no
+arquivo **`apresentacoes/dados/codigo-admin.txt`**. Abra-o pelo cPanel →
+Gerenciador de Arquivos (ou por FTP) e use o código mostrado lá. Esse arquivo
+fica numa pasta bloqueada para a web; só quem tem cPanel/FTP consegue lê-lo.
+
+**Dicas se a senha "não funciona":**
+- Confira se não é o momento de digitar o **código** (6 dígitos), e não a senha.
+- Veja o **Caps Lock** e se o celular não colocou maiúscula/espaço automáticos.
+- Na criação, a senha precisa ter **10+ caracteres**.
+
+**Reset total (último recurso):** pelo cPanel → Gerenciador de Arquivos, abra
+`apresentacoes/dados/base.json`, ache `"admin": { "senha": "..." }` e troque o
+valor por `"senha": ""` (aspas vazias). Salve. O painel volta a oferecer
+*Primeiro acesso* para você criar a senha de novo (ainda confirmando pelo código,
+que estará no e-mail ou no `codigo-admin.txt`).
 
 ## Segurança
 

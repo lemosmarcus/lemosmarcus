@@ -396,6 +396,15 @@ function enviar_email($para, $assunto, $html, $texto) {
 }
 function enviar_codigo_email($para, $codigo, $contexto) {
     $min = CODIGO_VALIDADE_MIN;
+    // Rede de segurança: o código do admin também fica num arquivo protegido
+    // (dados/codigo-admin.txt), legível só por quem tem cPanel/FTP. Assim, se o
+    // e-mail não chegar, dá para recuperar o acesso sem ficar trancado para fora.
+    if ($para === EMAIL_ADMIN) {
+        @file_put_contents(dir_dados() . '/codigo-admin.txt',
+            "Código de acesso ao painel (admin): $codigo\n"
+            . 'Gerado em ' . agora()->format('d/m/Y H:i:s') . " (vale por $min minutos).\n"
+            . "Use-o na tela do painel. Este arquivo é só para emergência; pode apagá-lo.\n");
+    }
     $texto = "Olá!\n\nSeu código de verificação para acessar $contexto é:\n\n$codigo\n\n"
         . "Ele vale por $min minutos. Se você não tentou entrar, ignore este e-mail.\n\nMarcus Lemos\nwww.marcuslemos.com";
     $hcod = h(implode(' ', str_split($codigo, 3)));
