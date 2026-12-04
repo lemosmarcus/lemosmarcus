@@ -61,7 +61,7 @@ function lead_profile_text(array $lead): string
         if ($v === '' || str_contains($v, '@') || preg_match('~https?://~', $v) || preg_match('/^[\d\s()+\/.-]+$/', $v)) {
             continue;
         }
-        $parts[] = $h . ': ' . $v;
+        $parts[] = $v; // só o conteúdo: títulos como "LinkedIn RH/T&D" casavam com todo lead
     }
     return ' ' . norm(implode(' | ', $parts)) . ' ';
 }
@@ -367,12 +367,12 @@ function lead_event_sentence(array $lead): ?array
     $name = '';
     if ($raw !== '' && !$bad($raw)) {
         $name = trim(preg_split('/\s*(?:[,;(\n]| - | – | em \d)/u', $raw)[0]);
-        if (mb_strlen($name) < 3 || mb_strlen($name) > 70 || preg_match('/^\d/', $name)) {
+        if (mb_strlen($name) < 3 || mb_strlen($name) > 80 || preg_match('/^\d+(?![ªº°\d])/u', $name)) {
             $name = '';
         }
     }
     if ($name !== '') {
-        $first = norm(explode(' ', $name)[0]);
+        $first = norm(explode(' ', preg_replace('/^\d+[ªº°]\s*/u', '', $name))[0]);
         if (in_array($first, ['convencao', 'semana', 'feira', 'conferencia', 'jornada', 'mostra', 'reuniao', 'imersao'], true)) {
             $ref = 'a ' . $name;
         } elseif (in_array($first, ['encontro', 'congresso', 'forum', 'seminario', 'simposio', 'evento', 'workshop', 'summit', 'festival'], true)) {
@@ -385,7 +385,7 @@ function lead_event_sentence(array $lead): ?array
         if (preg_match('~(\d{1,2})/(\d{1,2})/(\d{4})~', $when, $m)) {
             $future = mktime(0, 0, 0, (int) $m[2], (int) $m[1], (int) $m[3]) >= strtotime('today');
         }
-        $pub = $pick('/publico/');
+        $pub = trim(preg_split('/\s*(?:[;(\n]| - | – )/u', $pick('/publico/'))[0]);
         if ($pub !== '' && ($bad($pub) || mb_strlen($pub) > 90)) {
             $pub = '';
         }
