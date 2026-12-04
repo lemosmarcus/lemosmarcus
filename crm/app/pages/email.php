@@ -37,7 +37,7 @@ layout_start('E-mail', ['active' => 'list', 'tab' => $tab, 'main_class' => 'cont
       <?php foreach ($tpls as $t): ?><option value="<?= (int) $t['id'] ?>" <?= $tpl && $t['id'] == $tpl['id'] ? 'selected' : '' ?>><?= e(($t['code'] ? $t['code'] . '. ' : '') . $t['name']) ?></option><?php endforeach; ?>
     </select>
   </label>
-  <p class="small muted">Trocar de modelo refaz os textos abaixo. O CRM já insere o caso da seção 9 pelo perfil do lead e tira os trechos opcionais.<?php if (ai_configured()): ?> A IA tenta completar o que faltar; se ela não responder, complete à mão.<?php elseif (is_admin()): ?> Para os [colchetes] serem preenchidos sozinhos, cadastre a chave do Gemini em <a href="<?= e(url('settings')) ?>#ia">Configurações</a>.<?php endif; ?></p>
+  <p class="small muted">Trocar de modelo refaz os textos abaixo. O CRM já insere o caso da seção 9 pelo perfil do lead e tira os trechos opcionais.<?php if (ai_configured()): ?> A IA tenta completar o que faltar; se ela não responder, complete à mão.<?php else: ?> O que sobrar entre [colchetes] você completa à mão<?= snippets_all(true) ? ' ou com uma frase pronta' : (is_admin() ? ' (dica: ative as <a href="' . e(url('snippets')) . '">frases prontas</a> para preencher as frases sobre a empresa)' : '') ?>.<?php endif; ?></p>
 </form>
 
 <div class="compose" data-compose data-ai="<?= ai_configured() ? '1' : '' ?>" data-ai-auto="<?= ai_configured() && ai_autofill() ? '1' : '' ?>" data-lint='<?= e(json_encode($lint, JSON_UNESCAPED_UNICODE)) ?>'>
