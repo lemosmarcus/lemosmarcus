@@ -200,6 +200,8 @@ function migrate(PDO $pdo): void
         SQL,
         // Modelos e casos atualizados pelo script de tom de voz (seed/script.txt, fora do Git).
         8 => 'SELECT 1;',
+        // Link do script no Google Docs (seed/ajustes.json, fora do Git)
+        9 => 'SELECT 1;',
     ];
     foreach ($migrations as $v => $sql) {
         if ($v > $version) {
@@ -221,6 +223,12 @@ function migrate(PDO $pdo): void
             }
             if ($v === 7) {
                 activate_seed_snippets($pdo);
+            }
+            if ($v === 9) {
+                $aj = json_decode((string) @file_get_contents(CRM_ROOT . '/seed/ajustes.json'), true) ?: [];
+                if (!empty($aj['script_doc_id'])) {
+                    $pdo->prepare("INSERT INTO settings (k, v) VALUES ('script_doc_id', ?) ON CONFLICT(k) DO NOTHING")->execute([(string) $aj['script_doc_id']]);
+                }
             }
             if ($v === 8 && is_file(CRM_ROOT . '/seed/script.txt')) {
                 require_once CRM_APP . '/script_import.php';

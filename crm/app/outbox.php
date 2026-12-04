@@ -546,6 +546,7 @@ function maybe_process_outbox(): void
         'replies' => time() - (int) setting('replies_last_run', '0') > 600,
         'outbox'  => (int) $due->fetchColumn() > 0,
         'backup'  => backup_due(),
+        'script'  => script_sync_due(),
     ];
     if (!array_filter($jobs)) {
         return;
@@ -561,7 +562,7 @@ function maybe_process_outbox(): void
 /** Respostas primeiro (para não mandar follow-up a quem acabou de responder), depois a fila e o backup. */
 function run_background_jobs(array $jobs, int $maxSend, int $maxSeconds = 0): array
 {
-    $out = ['replies' => 0, 'bounces' => 0, 'sent' => 0, 'backup' => ''];
+    $out = ['replies' => 0, 'bounces' => 0, 'sent' => 0, 'backup' => '', 'script' => 0];
     if ($jobs['replies'] ?? false) {
         try {
             $r = check_replies();
@@ -583,6 +584,15 @@ function run_background_jobs(array $jobs, int $maxSend, int $maxSeconds = 0): ar
             $out['backup'] = backup_send();
         } catch (Throwable $e) {
             error_log('CRM: backup: ' . $e->getMessage());
+        }
+    }
+    if ($jobs['script'] ?? false) {
+        try {
+            $out['script'] = script_sync();
+        } catch (Throwable $e) {
+            set_setting('script_last_check', (string) time());
+            set_setting('script_last_error', $e->getMessage());
+            error_log('CRM: script: ' . $e->getMessage());
         }
     }
     return $out;

@@ -18,10 +18,33 @@ if (is_post()) {
         flash($ok ? 'success' : 'error', script_restore_label($key) . ($ok ? ' voltou ao texto anterior.' : ': não há texto anterior guardado.'));
         redirect(url('script'));
     }
+    if ($act === 'link') {
+        $raw = trim((string) ($_POST['doc'] ?? ''));
+        if ($raw !== '' && script_doc_id($raw) === '') {
+            flash('error', 'Esse link não parece ser de um documento do Google Docs.');
+            redirect(url('script'));
+        }
+        set_setting('script_doc_id', script_doc_id($raw));
+        set_setting('script_auto', !empty($_POST['auto']) ? '1' : '0');
+        set_setting('script_doc_rev', '');
+        set_setting('script_last_check', '0');
+        flash('success', 'Ligação com o script salva.');
+        redirect(url('script'));
+    }
     $text = (string) ($_POST['text'] ?? '');
+    if ($act === 'pull') {
+        try {
+            [$text] = script_fetch_doc();
+            set_setting('script_last_error', null);
+        } catch (Throwable $e) {
+            flash('error', $e->getMessage());
+            redirect(url('script'));
+        }
+    }
     $parsed = script_parse($text);
     if ($act === 'apply') {
         $n = script_apply($parsed, array_map('strval', (array) ($_POST['pick'] ?? [])));
+        set_setting('script_doc_rev', '');
         flash('success', $n ? $n . ' item(ns) atualizado(s) pelo script. O texto anterior ficou guardado e pode ser restaurado abaixo.' : 'Nada foi alterado.');
         redirect(url('script'));
     }
@@ -41,8 +64,35 @@ layout_start('Atualizar pelo script', ['active' => 'templates']);
 ?>
 <p class="crumbs"><a href="<?= e(url('templates')) ?>">← Modelos</a></p>
 <h1>Atualizar pelo script</h1>
+<?php
+$docId = script_doc_id();
+$last = setting_json('script_last_sync', []);
+$lastErr = (string) setting('script_last_error', '');
+?>
 <div class="card stack">
-  <p>O CRM guarda uma cópia dos modelos e dos casos. Quando você muda o <b>Script de Tom de Voz</b> no Google Docs, traga as mudanças para cá:</p>
+  <h2>Direto do Google Docs</h2>
+  <p class="small">O CRM confere o script <b>de hora em hora</b>. Quando ele muda, os modelos e os casos são atualizados sozinhos, e o texto anterior fica guardado aqui embaixo. Você também pode puxar agora e conferir antes de aplicar.</p>
+  <form method="post" class="stack">
+    <?= csrf_field() ?>
+    <label>Link do script no Google Docs
+      <input name="doc" value="<?= e($docId ? 'https://docs.google.com/document/d/' . $docId . '/edit' : '') ?>" placeholder="https://docs.google.com/document/d/…"></label>
+    <label class="check"><input type="checkbox" name="auto" value="1" <?= setting('script_auto', '1') === '1' ? 'checked' : '' ?>> Atualizar sozinho quando o script mudar</label>
+    <div class="row-actions">
+      <button class="btn" name="action" value="link">Salvar</button>
+      <?php if ($docId): ?><button class="btn btn-primary" name="action" value="pull" formnovalidate>Puxar agora e conferir</button><?php endif; ?>
+    </div>
+  </form>
+  <p class="small muted">
+    <?php if ((int) setting('script_last_check', '0') > 0): ?>Última conferência: <?= e(date('d/m H:i', (int) setting('script_last_check'))) ?>.<?php endif; ?>
+    <?php if (!empty($last['at'])): ?> Última atualização vinda do script: <?= e(date('d/m H:i', (int) $last['at'])) ?> (<?= (int) $last['n'] ?> item(ns)).<?php endif; ?>
+  </p>
+  <?php if ($lastErr !== ''): ?><div class="flash flash-error"><?= e($lastErr) ?></div><?php endif; ?>
+  <p class="small muted">Para funcionar: (1) a Google Docs API ativada no projeto do Google Cloud; (2) o script compartilhado com a conta conectada ao CRM<?= sender_email() ? ' (' . e(sender_email()) . ')' : '' ?>; (3) a conta reconectada uma vez em Configurações, para autorizar a leitura de documentos.</p>
+</div>
+
+<div class="card stack">
+  <h2>Ou cole o texto</h2>
+  <p class="small">Se a leitura direta não estiver configurada, dá para trazer as mudanças à mão:</p>
   <ol class="small">
     <li>Abra o script no Google Docs, aperte <b>Ctrl+A</b> (no Mac, Cmd+A) e depois <b>Ctrl+C</b>.</li>
     <li>Clique na caixa abaixo, aperte <b>Ctrl+V</b> e clique em <b>Conferir mudanças</b>.</li>

@@ -227,3 +227,110 @@ function script_restore(string $key): bool
     set_setting('script_backup', json_encode($bk, JSON_UNESCAPED_UNICODE));
     return true;
 }
+
+// ---------------------------------------------------------------------------
+// Leitura direta do Google Docs
+// ---------------------------------------------------------------------------
+
+/** ID do documento a partir do link ou do próprio ID. */
+function script_doc_id(?string $v = null): string
+{
+    $v = trim((string) ($v ?? setting('script_doc_id', '')));
+    if (preg_match('~/document/d/([a-zA-Z0-9_-]{20,})~', $v, $m)) {
+        return $m[1];
+    }
+    return preg_match('/^[a-zA-Z0-9_-]{20,}$/', $v) ? $v : '';
+}
+
+/** Texto do documento, um parágrafo por linha (como ao copiar e colar). Retorna [texto, revisão, título]. */
+function script_fetch_doc(): array
+{
+    $id = script_doc_id();
+    if ($id === '') {
+        throw new RuntimeException('Informe o link do script do Google Docs.');
+    }
+    if (google_mock()) {
+        $t = (string) @file_get_contents(CRM_ROOT . '/seed/script.txt');
+        return [$t, md5($t), 'Script (demonstração)'];
+    }
+    try {
+        $d = google_api('GET', 'https://docs.googleapis.com/v1/documents/' . rawurlencode($id) . '?includeTabsContent=true');
+    } catch (GoogleError $e) {
+        $m = $e->getMessage();
+        if (preg_match('/insufficient|scope/i', $m)) {
+            throw new RuntimeException('A conexão com o Google ainda não tem permissão para ler documentos. Em Configurações, clique em Reconectar e autorize de novo.');
+        }
+        if (preg_match('/has not been used|is disabled|SERVICE_DISABLED|accessNotConfigured/i', $m)) {
+            throw new RuntimeException('A Google Docs API não está ativada no projeto do Google Cloud. Ative em console.cloud.google.com > APIs e serviços > Biblioteca > Google Docs API > Ativar, espere uns minutos e tente de novo.');
+        }
+        if (preg_match('/\((403|404)\)/', $m)) {
+            throw new RuntimeException('O Google não deixou abrir o documento. Confira o link e compartilhe o script com a conta Google conectada ao CRM (' . (sender_email() ?: 'a conta do CRM') . '), pelo menos como leitor.');
+        }
+        throw $e;
+    }
+    return [script_doc_to_text($d), (string) ($d['revisionId'] ?? ''), (string) ($d['title'] ?? '')];
+}
+
+/** JSON da Docs API (documents.get) para texto, um parágrafo por linha. */
+function script_doc_to_text(array $d): string
+{
+    $lines = [];
+    $walk = function (array $content) use (&$walk, &$lines): void {
+        foreach ($content as $el) {
+            if (isset($el['paragraph'])) {
+                $t = '';
+                foreach ($el['paragraph']['elements'] ?? [] as $pe) {
+                    $t .= $pe['textRun']['content'] ?? '';
+                }
+                $lines[] = rtrim($t, "\n");
+            } elseif (isset($el['table'])) {
+                foreach ($el['table']['tableRows'] ?? [] as $r) {
+                    foreach ($r['tableCells'] ?? [] as $c) {
+                        $walk($c['content'] ?? []);
+                    }
+                }
+            }
+        }
+    };
+    if (!empty($d['tabs'])) {
+        $tabs = $d['tabs'];
+        while ($tabs) {
+            $tab = array_shift($tabs);
+            $walk($tab['documentTab']['body']['content'] ?? []);
+            array_push($tabs, ...($tab['childTabs'] ?? []));
+        }
+    } else {
+        $walk($d['body']['content'] ?? []);
+    }
+    return implode("\n", $lines);
+}
+
+/**
+ * Confere o script no Google Docs. Se mudou desde a última leitura e a opção
+ * automática estiver ligada, aplica no CRM (o texto anterior fica guardado).
+ * Retorna quantos itens foram atualizados.
+ */
+function script_sync(bool $force = false): int
+{
+    [$text, $rev] = script_fetch_doc();
+    set_setting('script_last_check', (string) time());
+    if (!$force && $rev !== '' && $rev === setting('script_doc_rev', '')) {
+        return 0;
+    }
+    $parsed = script_parse($text);
+    if ($parsed['errors'] && !$parsed['templates']) {
+        throw new RuntimeException(implode(' ', $parsed['errors']));
+    }
+    $n = script_apply($parsed);
+    set_setting('script_last_error', null);
+    set_setting('script_doc_rev', $rev);
+    set_setting('script_last_sync', json_encode(['at' => time(), 'n' => $n, 'errors' => $parsed['errors']], JSON_UNESCAPED_UNICODE));
+    return $n;
+}
+
+/** De hora em hora, se houver link, a opção automática estiver ligada e o Google conectado. */
+function script_sync_due(): bool
+{
+    return setting('script_auto', '1') === '1' && script_doc_id() !== '' && google_connected()
+        && time() - (int) setting('script_last_check', '0') > 3600;
+}

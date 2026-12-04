@@ -18,7 +18,7 @@ if ($n > 0) {
 // Respostas (cancela follow-ups de quem respondeu), fila de e-mails (por até
 // 4 minutos, respeitando o intervalo; o próximo cron continua) e backup semanal.
 set_time_limit(300);
-$r = run_background_jobs(['replies' => true, 'outbox' => true, 'backup' => backup_due()], 20, 240);
+$r = run_background_jobs(['replies' => true, 'outbox' => true, 'backup' => backup_due(), 'script' => script_sync_due()], 20, 240);
 foreach (['replies' => 'Respostas novas', 'bounces' => 'E-mails que voltaram', 'sent' => 'E-mails da fila enviados'] as $k => $label) {
     if ($r[$k] > 0) {
         echo "$label: {$r[$k]}\n";
