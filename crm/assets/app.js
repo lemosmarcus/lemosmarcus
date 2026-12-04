@@ -262,7 +262,10 @@
     const bar = $('[data-bulkbar]');
     const upd = () => {
       const n = $$('tbody input[type=checkbox]:checked', bulkForm).length;
-      bar.hidden = n === 0;
+      bar.classList.toggle('idle', n === 0);
+      $('[data-bulk-hint]', bar).hidden = n > 0;
+      $('[data-bulk-n]', bar).hidden = n === 0;
+      $$('button', bar).forEach((b) => (b.disabled = n === 0));
       $('[data-selected-count]', bar).textContent = n;
     };
     bulkForm.addEventListener('change', upd);

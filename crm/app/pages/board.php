@@ -36,6 +36,7 @@ if ($noStatus) {
   </div>
   <div class="toolbar-actions">
     <input type="search" class="search" placeholder="Buscar…" data-filter-cards aria-label="Buscar">
+    <a class="btn" href="<?= e(url('list', ['tab' => $tab])) ?>" title="Na Lista, marque os leads e escolha o disparo automático ou o e-mail em massa">⚡ Disparo automático</a>
     <a class="btn" href="<?= e(url('board', ['tab' => $tab, 'sync' => 1])) ?>" title="Buscar alterações da planilha">↻ Sincronizar</a>
     <a class="btn btn-primary" href="<?= e(url('new', ['tab' => $tab])) ?>">+ Novo</a>
   </div>

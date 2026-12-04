@@ -34,11 +34,12 @@ $hasStatus = tab_roles($tab)['status'] !== null;
 
 <form method="get" action="<?= e(url()) ?>index.php" data-bulk-form>
   <input type="hidden" name="tab" value="<?= e($tab) ?>">
-  <div class="bulkbar" data-bulkbar hidden>
-    <span><b data-selected-count>0</b> selecionados</span>
-    <button class="btn btn-primary" name="p" value="email">✉ E-mail em massa</button>
-    <button class="btn" name="p" value="auto" title="Monta os e-mails sozinho, tira os [colchetes] sem dado e envia agora ou agendado">⚡ Disparo automático</button>
-    <button class="btn btn-wa" name="p" value="whatsapp">WhatsApp em sequência</button>
+  <div class="bulkbar idle" data-bulkbar>
+    <span data-bulk-hint>Marque os leads na coluna da esquerda (ou todos, no alto) para:</span>
+    <span data-bulk-n hidden><b data-selected-count>0</b> selecionado(s):</span>
+    <button class="btn" name="p" value="auto" disabled title="Monta cada e-mail pelas regras (caso, evento, frases prontas), tira os [colchetes] sem dado e envia agora ou agendado, com prévia antes">⚡ Disparo automático</button>
+    <button class="btn btn-primary" name="p" value="email" disabled title="Abre os e-mails já preenchidos para você revisar um a um">✉ E-mail em massa</button>
+    <button class="btn btn-wa" name="p" value="whatsapp" disabled>WhatsApp em sequência</button>
   </div>
   <div class="table-wrap">
   <table class="leads">
