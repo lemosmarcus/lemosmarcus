@@ -570,7 +570,7 @@
     });
 
     // ---- agendar envio ----
-    async function schedule(mail, when, seq, batch) {
+    async function schedule(mail, when, pos, batch) {
       const state = $('[data-state]', mail);
       if (mail.dataset.done) return true;
       const to = $('[data-to]', mail).value.trim();
@@ -579,7 +579,7 @@
       const reply = $('[data-reply]', mail);
       try {
         const r = await api('schedule_email', Object.assign({
-          tab: mail.dataset.tab, row: +mail.dataset.row, key: mail.dataset.key, to, send_at: when, seq, batch,
+          tab: mail.dataset.tab, row: +mail.dataset.row, key: mail.dataset.key, to, send_at: when, pos, batch,
           subject: $('[data-subject]', mail).value, body: $('[data-body]', mail).value,
           reply: reply ? reply.checked : false, template: mail.dataset.tpl, case_label: caseLabel(mail),
           save_email: !!($('[data-save-email]', mail) || {}).checked,

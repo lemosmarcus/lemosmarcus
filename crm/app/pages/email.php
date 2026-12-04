@@ -91,6 +91,7 @@ layout_start('E-mail', ['active' => 'list', 'tab' => $tab, 'main_class' => 'cont
     </header>
     <div class="mail-grid">
     <details class="ctx" <?= count($leads) <= 3 ? 'open' : '' ?>><summary>Sobre o lead</summary>
+      <?= lead_org_html($l, true) ?>
       <dl><?php foreach (lead_context($l) as $k => $v): ?><dt><?= e($k) ?></dt><dd><?= linkify_text($v) ?></dd><?php endforeach; ?></dl>
       <p class="small"><a href="<?= e(url('lead', ['tab' => $tab, 'row' => $l['row']])) ?>" target="_blank">Abrir ficha completa e histórico ↗</a></p>
     </details>

@@ -74,8 +74,9 @@ switch ($action) {
                 json_out(['ok' => false, 'error' => 'Este lead já tem um e-mail na fila. Cancele o anterior em Envios se quiser trocar.'], 409);
             }
             // lote: cada e-mail sai depois do anterior, com o intervalo de segurança
-            $seq = max(0, (int) ($in['seq'] ?? 0));
-            $at += (int) round($seq * outbox_cfg()['interval'] * (0.75 + mt_rand(0, 50) / 100));
+            // ("pos" é a posição no lote; "seq" é a sequência de follow-up)
+            $pos = max(0, (int) ($in['pos'] ?? 0));
+            $at += (int) round($pos * outbox_cfg()['interval'] * (0.75 + mt_rand(0, 50) / 100));
             outbox_add($lead, $to, $subject, $body, $attIds, $status, $tpl, !empty($in['reply']), 'scheduled', max($at, time()),
                 (string) ($in['batch'] ?? ''), !empty($in['save_email']), $seq, $caseLabel);
             log_activity($lead['tab'], $lead['key'], $lead['row'], 'scheduled', 'Agendou e-mail para ' . date('d/m/Y H:i', $at) . ': ' . $subject);

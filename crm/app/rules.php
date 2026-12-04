@@ -325,8 +325,8 @@ function lead_context(array $lead): array
 function linkify_text(string $v): string
 {
     $html = nl2br(e($v));
-    return preg_replace_callback('~https?://[^\s<]+~', function ($m) {
-        $url = html_entity_decode($m[0], ENT_QUOTES, 'UTF-8');
+    return preg_replace_callback('~(?:https?://|\bwww\.)[^\s<]+~', function ($m) {
+        $url = as_url(html_entity_decode(rtrim($m[0], '.,;)'), ENT_QUOTES, 'UTF-8'));
         $label = mb_strimwidth(preg_replace('~^https?://(www\.)?~', '', $url), 0, 48, '…');
         return '<a href="' . e($url) . '" target="_blank" rel="noopener">' . e($label) . '</a>';
     }, $html);
@@ -407,4 +407,231 @@ function lead_event_sentence(array $lead): ?array
         return ['text' => 'Vi que vocês ' . $verb . ' ' . mb_strtolower($m[2]) . ' ' . $ev . '.' . $close . 'do público de vocês e pode acrescentar ao conteúdo das próximas edições.', 'event' => $ev];
     }
     return null;
+}
+
+// ---------------------------------------------------------------------------
+// LinkedIn das pessoas indicadas na planilha
+// ---------------------------------------------------------------------------
+
+/** Nome da organização para a busca: sem parênteses nem siglas de estado no fim ("Sicredi Norte SC" vira "Sicredi Norte"). */
+function linkedin_org(array $lead): string
+{
+    $org = short_org_name((string) ($lead['fields']['Entidade'] ?? '') ?: (string) $lead['title']);
+    $org = preg_replace('/\s+(?:[A-Z]{2}(?:\/[A-Z]{2})*)$/u', '', $org);
+    return trim(preg_replace('/\s*\/.*$/u', '', $org));
+}
+
+/** Parece nome de pessoa: 2 a 6 palavras com inicial maiúscula, sem palavras de área. */
+function looks_like_person(string $s): bool
+{
+    $s = trim($s);
+    if ($s === '' || preg_match('/\d|@|https?:/', $s)) {
+        return false;
+    }
+    $n = ' ' . norm($s) . ' ';
+    foreach (['rh', 'eventos', 'pessoas', 'gestao', 'seguranca', 'comunicacao', 'marketing', 'equipe', 'cultura', 'diretoria', 'trabalho', 'nao encontrado', 'curadoria', 'intermediario', 'via '] as $w) {
+        if (str_contains($n, ' ' . $w . ' ') || str_contains($n, ' ' . $w)) {
+            return false;
+        }
+    }
+    $words = preg_split('/\s+/u', $s);
+    $caps = 0;
+    foreach ($words as $w) {
+        if (preg_match('/^\p{Lu}/u', $w)) {
+            $caps++;
+        } elseif (!in_array(mb_strtolower($w), ['de', 'da', 'do', 'dos', 'das', 'e'], true)) {
+            return false;
+        }
+    }
+    return $caps >= 2 && count($words) <= 6;
+}
+
+/**
+ * Pessoas indicadas no lead, com link para o LinkedIn. Quando a planilha não
+ * traz o perfil, o link é uma busca por nome + organização, para o homônimo
+ * certo aparecer primeiro. Perfis da planilha cujo endereço não tem o nome da
+ * pessoa ficam marcados para conferir.
+ */
+function lead_linkedin_people(array $lead): array
+{
+    $org = linkedin_org($lead);
+    $search = fn(string $q) => 'https://www.linkedin.com/search/results/people/?keywords=' . rawurlencode($q);
+    $out = [];
+    $seen = [];
+    $add = function (string $name, string $role, ?string $url = null) use (&$out, &$seen, $org, $search) {
+        $name = trim($name, " \t-–,;.");
+        $key = norm($name);
+        if ($key === '' || isset($seen[$key])) {
+            return;
+        }
+        $seen[$key] = true;
+        $person = looks_like_person($name);
+        $check = false;
+        if ($url !== null && preg_match('~linkedin\.com/in/([^/?#]+)~i', $url, $m)) {
+            $slug = norm(str_replace(['-', '_'], ' ', rawurldecode($m[1])));
+            $hit = false;
+            foreach (preg_split('/\s+/', norm($name)) as $t) {
+                if (mb_strlen($t) >= 3 && str_contains(str_replace(' ', '', $slug), $t)) {
+                    $hit = true;
+                }
+            }
+            $check = !$hit;
+        } else {
+            $url = $search($person ? $name . ' ' . $org : trim($name . (stripos($name, $org) === false ? ' ' . $org : '')));
+        }
+        $out[] = ['name' => $name, 'role' => trim($role), 'url' => $url, 'profile' => str_contains($url, '/in/'), 'person' => $person, 'check' => $check];
+    };
+
+    $f = $lead['fields'];
+    // 1. Colunas de LinkedIn ("Nome, cargo" por linha, ou link direto)
+    foreach ($f as $h => $v) {
+        if (!str_contains(norm((string) $h), 'linkedin') || trim((string) $v) === '') {
+            continue;
+        }
+        foreach (preg_split('/\n|;/', (string) $v) as $line) {
+            $line = trim($line);
+            if ($line === '') {
+                continue;
+            }
+            if (preg_match('~https?://\S*linkedin\.com/in/\S+~i', $line, $m)) {
+                $name = trim(str_replace($m[0], '', $line), " ,-–:");
+                if ($name === '') { // só o link: a pessoa é a primeira do Contato (ou da coluna Organizador)
+                    $who = (string) ($f['Nome'] ?? '') ?: (string) $lead['contact'];
+                    foreach ($f as $hh => $vv) {
+                        if ($who === '' && preg_match('/organiza|pessoas/', norm((string) $hh))) {
+                            $who = (string) $vv;
+                        }
+                    }
+                    $name = trim(preg_split('/[;(\/]/u', $who)[0]);
+                }
+                $add($name, '', $m[0]);
+            } elseif (!preg_match('~https?://~', $line)) {
+                [$name, $role] = array_pad(preg_split('/\s*,\s*/', $line, 2), 2, '');
+                $add($name, $role);
+            }
+        }
+    }
+    // 2. Aba de contatos de eventos: Nome + Cargo
+    if (!empty($f['Nome']) && looks_like_person((string) $f['Nome'])) {
+        $add((string) $f['Nome'], (string) ($f['Cargo / papel'] ?? ''));
+    }
+    // 3. Sem coluna de LinkedIn: pessoas do campo Contato ("Nome (cargo); Nome")
+    if (!$out) {
+        foreach (preg_split('/\s*(?:;|\/|\be\b(?=\s+\p{Lu}))\s*/u', (string) $lead['contact']) as $part) {
+            if (preg_match('/^([^()]+?)\s*(?:\(([^)]*)\))?$/u', trim($part), $m) && looks_like_person($m[1])) {
+                $add($m[1], $m[2] ?? '');
+            }
+        }
+    }
+    return $out;
+}
+
+
+// ---------------------------------------------------------------------------
+// Site e Instagram da organização
+// ---------------------------------------------------------------------------
+
+const FREE_MAIL = ['gmail.com', 'hotmail.com', 'outlook.com', 'yahoo.com', 'yahoo.com.br', 'uol.com.br', 'bol.com.br', 'terra.com.br',
+    'icloud.com', 'live.com', 'msn.com', 'ig.com.br', 'globo.com', 'sicredi.com.br', 'sicoob.com.br'];
+
+/** Endereço clicável a partir de "www.x.com.br", "x.com.br" ou "https://…". */
+function as_url(string $v): string
+{
+    $v = trim($v, " \t\n.,;");
+    return preg_match('~^https?://~i', $v) ? $v : 'https://' . $v;
+}
+
+/**
+ * Site e Instagram do lead. Ordem: colunas "Site" e "Instagram" da planilha;
+ * para o site, um link de página inicial em outra coluna ou o domínio do
+ * e-mail (fora os gratuitos e os nacionais, como sicredi.com.br). Sem isso,
+ * fica um link de busca no Google, marcado como busca.
+ */
+function lead_org_links(array $lead): array
+{
+    $org = short_org_name((string) ($lead['fields']['Entidade'] ?? '') ?: (string) $lead['title']);
+    $site = null;
+    $insta = null;
+    foreach ($lead['fields'] as $h => $v) {
+        $h = norm((string) $h);
+        $v = trim((string) $v);
+        if ($v === '' || preg_match('/n[ãa]o (encontrad|publicad)/iu', $v)) {
+            continue;
+        }
+        if (!$insta && str_contains($h, 'instagram')) {
+            if (preg_match('~instagram\.com/([A-Za-z0-9._]+)~i', $v, $m) || preg_match('/@([A-Za-z0-9._]{2,30})/', $v, $m) || preg_match('/^([A-Za-z0-9._]{2,30})$/', $v, $m)) {
+                $insta = ['url' => 'https://www.instagram.com/' . $m[1] . '/', 'label' => '@' . $m[1], 'search' => false];
+            }
+        }
+        if (!$site && preg_match('/^(site|website|pagina)/', $h) && preg_match('~(https?://)?(www\.)?[a-z0-9.-]+\.[a-z]{2,}(/\S*)?~i', $v, $m)) {
+            $site = ['url' => as_url($m[0]), 'label' => preg_replace('~^https?://(www\.)?~', '', rtrim($m[0], '/')), 'search' => false];
+        }
+    }
+    if (!$site) { // página inicial citada em outra coluna (Fonte, Como abordar…)
+        foreach ($lead['fields'] as $h => $v) {
+            if (preg_match_all('~(?:https?://)?(?:www\.)[a-z0-9-]+(?:\.[a-z0-9-]+)+/?(?=[\s,;)]|$)|https?://[a-z0-9-]+(?:\.[a-z0-9-]+)+/?(?=[\s,;)]|$)~i', (string) $v, $mm)) {
+                foreach ($mm[0] as $u) {
+                    if (!preg_match('~linkedin|instagram|facebook|youtube|google|wa\.me~i', $u)) {
+                        $site = ['url' => as_url($u), 'label' => preg_replace('~^https?://(www\.)?~', '', rtrim($u, '/')), 'search' => false];
+                        break 2;
+                    }
+                }
+            }
+        }
+    }
+    if (!$site) { // domínio do e-mail da organização
+        foreach ((array) ($lead['emails'] ?? []) as $em) {
+            $dom = strtolower(substr(strrchr((string) $em, '@') ?: '', 1));
+            if ($dom !== '' && !in_array($dom, FREE_MAIL, true)) {
+                $site = ['url' => 'https://' . $dom, 'label' => $dom, 'search' => false];
+                break;
+            }
+        }
+    }
+    $g = fn(string $q) => 'https://www.google.com/search?q=' . rawurlencode($q);
+    $site = $site ?: ['url' => $g($org . ' site oficial'), 'label' => 'procurar no Google', 'search' => true];
+    $insta = $insta ?: ['url' => $g($org . ' instagram'), 'label' => 'procurar no Google', 'search' => true];
+    return ['org' => $org, 'site' => $site, 'instagram' => $insta];
+}
+
+/** Bloco "Organização" (site, Instagram, dados) e "Pessoas no LinkedIn" para o card do lead e a tela do e-mail. */
+function lead_org_html(array $lead, bool $compact = false): string
+{
+    $o = lead_org_links($lead);
+    $f = $lead['fields'];
+    $about = [];
+    foreach ($f as $h => $v) {
+        $v = trim((string) $v);
+        if ($v !== '' && preg_match('/^(sobre a empresa|o que fazem|tipo|clientes atendidos|programas e temas)/', norm((string) $h)) && !preg_match('/n[ãa]o encontrad/iu', $v)) {
+            $about[] = '<dt>' . e((string) $h) . '</dt><dd>' . linkify_text($v) . '</dd>';
+        }
+    }
+    $place = trim(implode(' / ', array_filter([trim((string) ($f['Cidade'] ?? '')), trim((string) ($f['UF'] ?? ''))])));
+    $link = fn(array $l, string $icon) => '<a href="' . e($l['url']) . '" target="_blank" rel="noopener"' . ($l['search'] ? ' class="muted"' : '') . '>' . $icon . ' ' . e($l['label']) . ' ↗</a>';
+    $h = '<div class="org-box">';
+    if (!$compact) {
+        $h .= '<h3>' . e($o['org']) . '</h3>';
+    }
+    $h .= '<p class="org-links">' . $link($o['site'], '🌐 Site:') . '<br>' . $link($o['instagram'], '📷 Instagram:') . '</p>';
+    if (!$compact) {
+        if ($place !== '' && !preg_match('/n[ãa]o encontrad/iu', $place)) {
+            $about[] = '<dt>Cidade</dt><dd>' . e($place) . '</dd>';
+        }
+        if ($about) {
+            $h .= '<dl class="org-about">' . implode('', $about) . '</dl>';
+        }
+    }
+    $people = lead_linkedin_people($lead);
+    if ($people) {
+        $h .= '<p class="small muted org-sub">Pessoas no LinkedIn</p><ul class="li-people">';
+        foreach ($people as $p) {
+            $h .= '<li><a href="' . e($p['url']) . '" target="_blank" rel="noopener">' . e($p['name']) . ' ↗</a>'
+                . ($p['role'] !== '' ? ' <span class="muted small">· ' . e($p['role']) . '</span>' : '')
+                . ($p['check'] ? ' <span class="warn-text small">⚠ o endereço do perfil não tem esse nome: confira</span>' : '')
+                . (!$p['profile'] ? ' <span class="muted small">(busca por nome e ' . ($p['person'] ? 'organização' : 'área') . ')</span>' : '')
+                . '</li>';
+        }
+        $h .= '</ul>';
+    }
+    return $h . '</div>';
 }

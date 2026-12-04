@@ -117,6 +117,8 @@ layout_start($lead['title'], ['active' => 'board', 'tab' => $tab]);
 
 <div class="lead-grid">
   <section class="card actions-card">
+    <h2>Organização</h2>
+    <?= lead_org_html($lead) ?>
     <h2>Ações</h2>
     <a class="btn btn-primary block" href="<?= e(url('email', ['tab' => $tab, 'rows' => [$lead['row']]])) ?>">✉ Escrever e-mail</a>
     <?php if ($lead['emails']): ?>
