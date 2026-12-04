@@ -194,6 +194,10 @@ function migrate(PDO $pdo): void
             ALTER TABLE outbox ADD COLUMN seq TEXT;
             ALTER TABLE outbox ADD COLUMN case_label TEXT;
         SQL,
+        // Sem IA: tira a chave do Gemini e ativa as frases prontas de exemplo.
+        7 => <<<SQL
+            UPDATE settings SET v = NULL WHERE k IN ('gemini_api_key', 'gemini_model', 'gemini_models');
+        SQL,
     ];
     foreach ($migrations as $v => $sql) {
         if ($v > $version) {
@@ -212,6 +216,9 @@ function migrate(PDO $pdo): void
             }
             if ($v === 6) {
                 seed_snippets($pdo);
+            }
+            if ($v === 7) {
+                activate_seed_snippets($pdo);
             }
         }
     }
@@ -334,6 +341,17 @@ function seed_cases(PDO $pdo): void
 }
 
 /** Frases prontas iniciais (seed/frases.json, fora do Git). Entram desativadas, para revisão. */
+/** Ativa as frases de exemplo que ainda estão como vieram (não mexe nas editadas). */
+function activate_seed_snippets(PDO $pdo): void
+{
+    $f = CRM_ROOT . '/seed/frases.json';
+    $list = is_file($f) ? (json_decode((string) file_get_contents($f), true) ?: []) : [];
+    $up = $pdo->prepare('UPDATE snippets SET active = 1 WHERE title = ? AND body = ?');
+    foreach ($list as $s) {
+        $up->execute([(string) $s['titulo'], (string) $s['texto']]);
+    }
+}
+
 function seed_snippets(PDO $pdo): void
 {
     $f = CRM_ROOT . '/seed/frases.json';
