@@ -1,0 +1,124 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="robots" content="noindex, nofollow" />
+    <title>Clip Studio</title>
+    <link rel="stylesheet" href="/styles.css" />
+  </head>
+  <body>
+    <!-- Login -->
+    <section id="login" class="login hidden">
+      <form id="loginForm" class="card login-card">
+        <h1>Clip Studio</h1>
+        <p class="muted">Acesso restrito</p>
+        <input type="password" id="password" placeholder="Senha" autocomplete="current-password" required />
+        <button class="primary" type="submit">Entrar</button>
+        <p id="loginError" class="error"></p>
+      </form>
+    </section>
+
+    <!-- App -->
+    <section id="app" class="hidden">
+      <header class="topbar">
+        <a href="#/" class="brand">🎬 Clip Studio</a>
+        <nav>
+          <a href="#/">Projetos</a>
+          <a href="#/library">Biblioteca de áudio</a>
+          <button id="logout" class="ghost">Sair</button>
+        </nav>
+      </header>
+      <main id="view"></main>
+    </section>
+
+    <template id="tpl-home">
+      <div class="grid-2">
+        <form id="newJob" class="card">
+          <h2>Novo projeto</h2>
+          <label class="drop" id="drop">
+            <input type="file" name="file" accept="video/*,.mkv,.mov,.mp4,.webm" hidden />
+            <span id="dropText">Arraste um vídeo aqui ou clique para escolher</span>
+          </label>
+          <div class="or">ou</div>
+          <input name="url" type="url" placeholder="Link do YouTube (https://youtube.com/watch?v=…)" />
+          <input name="title" placeholder="Título (opcional)" />
+          <div class="row">
+            <label>Idioma
+              <select name="language">
+                <option value="pt">Português</option>
+                <option value="en">Inglês</option>
+                <option value="es">Espanhol</option>
+                <option value="auto">Detectar</option>
+              </select>
+            </label>
+            <label>Nº de cortes <input name="clipCount" type="number" min="1" max="30" value="5" /></label>
+          </div>
+          <div class="row">
+            <label>Mín. (s) <input name="minSeconds" type="number" min="5" value="20" /></label>
+            <label>Máx. (s) <input name="maxSeconds" type="number" min="5" value="60" /></label>
+          </div>
+          <div class="row">
+            <label>Layout
+              <select name="layout">
+                <option value="blur">Vídeo inteiro + fundo desfocado</option>
+                <option value="fill">Preencher (corta as laterais)</option>
+              </select>
+            </label>
+            <label>Legenda
+              <select name="captionStyle">
+                <option value="karaoke">Karaokê (palavra destacada)</option>
+                <option value="bold">Caixa alta</option>
+                <option value="minimal">Discreta</option>
+              </select>
+            </label>
+          </div>
+          <label class="check"><input type="checkbox" name="showCaptions" checked /> Incluir legendas</label>
+          <textarea name="instructions" rows="3" placeholder="Instruções para o Claude (opcional). Ex.: foque nas falas sobre liderança; evite trechos com palavrão."></textarea>
+          <button class="primary" type="submit">Enviar e processar</button>
+          <div class="progress hidden" id="uploadProgress"><div></div></div>
+          <p class="error" id="newJobError"></p>
+        </form>
+        <div class="card">
+          <h2>Projetos</h2>
+          <div id="jobList" class="job-list"></div>
+        </div>
+      </div>
+    </template>
+
+    <template id="tpl-library">
+      <div class="grid-2">
+        <form id="trackForm" class="card">
+          <h2>Adicionar áudio</h2>
+          <p class="muted">Músicas são escolhidas pelo Claude conforme o “clima” (mood) da fala. Efeitos sonoros tocam nas transições.</p>
+          <input type="file" name="file" accept="audio/*" required />
+          <input name="name" placeholder="Nome (opcional)" />
+          <div class="row">
+            <label>Tipo
+              <select name="kind">
+                <option value="music">Música de fundo</option>
+                <option value="sfx">Efeito de transição (whoosh)</option>
+              </select>
+            </label>
+            <label>Mood
+              <input name="mood" list="moods" placeholder="ex.: inspirador" />
+              <datalist id="moods">
+                <option value="inspirador"></option><option value="energetico"></option><option value="calmo"></option>
+                <option value="divertido"></option><option value="dramatico"></option><option value="corporativo"></option>
+                <option value="tenso"></option><option value="emocionante"></option>
+              </datalist>
+            </label>
+          </div>
+          <button class="primary" type="submit">Enviar</button>
+          <p class="muted small">Use apenas músicas que você tem direito de usar (bibliotecas livres de royalties, como a Biblioteca de Áudio do YouTube).</p>
+        </form>
+        <div class="card">
+          <h2>Biblioteca</h2>
+          <div id="trackList"></div>
+        </div>
+      </div>
+    </template>
+
+    <script src="/app.js" type="module"></script>
+  </body>
+</html>

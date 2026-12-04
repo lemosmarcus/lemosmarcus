@@ -1,0 +1,12 @@
+services:
+  clip-studio:
+    build: .
+    restart: unless-stopped
+    env_file: .env
+    # só escuta localmente: o acesso público passa pelo proxy HTTPS (Caddy/Nginx)
+    ports:
+      - "127.0.0.1:3000:3000"
+    volumes:
+      - ./data:/app/data
+    # renderização de vídeo usa bastante memória compartilhada
+    shm_size: "1gb"
