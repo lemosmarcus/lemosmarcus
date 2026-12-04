@@ -13,7 +13,7 @@ $public = ['login', 'twofa', 'setup'];
 $routes = [
     'setup', 'login', 'twofa', 'twofa_setup', 'logout',
     'board', 'list', 'lead', 'new', 'email', 'whatsapp',
-    'templates', 'users', 'settings', 'account', 'api', 'attachment', 'followups', 'cases', 'auto', 'outbox', 'snippets', 'report',
+    'templates', 'users', 'settings', 'account', 'api', 'attachment', 'followups', 'cases', 'auto', 'outbox', 'snippets', 'report', 'script',
 ];
 
 if (users_count() === 0 && $page !== 'setup') {

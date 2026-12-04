@@ -198,6 +198,8 @@ function migrate(PDO $pdo): void
         7 => <<<SQL
             UPDATE settings SET v = NULL WHERE k IN ('gemini_api_key', 'gemini_model', 'gemini_models');
         SQL,
+        // Modelos e casos atualizados pelo script de tom de voz (seed/script.txt, fora do Git).
+        8 => 'SELECT 1;',
     ];
     foreach ($migrations as $v => $sql) {
         if ($v > $version) {
@@ -219,6 +221,10 @@ function migrate(PDO $pdo): void
             }
             if ($v === 7) {
                 activate_seed_snippets($pdo);
+            }
+            if ($v === 8 && is_file(CRM_ROOT . '/seed/script.txt')) {
+                require_once CRM_APP . '/script_import.php';
+                script_apply(script_parse((string) file_get_contents(CRM_ROOT . '/seed/script.txt')), null, $pdo);
             }
         }
     }
@@ -340,7 +346,6 @@ function seed_cases(PDO $pdo): void
     }
 }
 
-/** Frases prontas iniciais (seed/frases.json, fora do Git). Entram desativadas, para revisão. */
 /** Ativa as frases de exemplo que ainda estão como vieram (não mexe nas editadas). */
 function activate_seed_snippets(PDO $pdo): void
 {
@@ -352,6 +357,7 @@ function activate_seed_snippets(PDO $pdo): void
     }
 }
 
+/** Frases prontas iniciais (seed/frases.json, fora do Git). Entram desativadas, para revisão. */
 function seed_snippets(PDO $pdo): void
 {
     $f = CRM_ROOT . '/seed/frases.json';

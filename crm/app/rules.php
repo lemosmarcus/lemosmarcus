@@ -35,7 +35,9 @@ function case_label(array $c): string
 /** Parágrafo que entra no e-mail: texto do caso + frase de ligação. */
 function case_paragraph(array $c): string
 {
-    return trim(trim((string) $c['body']) . ' ' . trim((string) $c['link']));
+    $t = trim(trim((string) $c['body']) . ' ' . trim((string) $c['link']));
+    // "[público do evento ou da empresa]" da frase de ligação: no e-mail, "vocês"
+    return preg_replace('/\[p[úu]blico[^\]]*\]/iu', 'vocês', $t);
 }
 
 function case_keywords(array $c): array
@@ -208,6 +210,29 @@ function rules_fill(array $lead, string $templateCode, string $subject, string $
         $t = trim($p);
         $isInstruction = str_starts_with($t, '[') && str_ends_with($t, ']');
         $n = norm($t);
+        // [Contexto do evento ou da empresa...]: frase pronta do segmento ou dica da planilha.
+        // No modelo G, o mesmo colchete pede depois o caso real: os dois entram.
+        $ctxCase = $isInstruction && str_starts_with($n, '[contexto') && str_contains($n, 'caso real');
+        if ($isInstruction && (str_starts_with($n, '[duas ou tres frases') || str_starts_with($n, '[contexto'))) {
+            [$snip, $snipHits] = pick_snippet($lead);
+            if ($snip) {
+                $snippetId = (int) $snip['id'];
+                $out[] = snippet_text($snip, $lead);
+                $notes[] = 'Frase pronta: ' . $snip['title'] . ' (' . implode(', ', array_slice($snipHits, 0, 3)) . ')';
+            } else {
+                $hints = [];
+                foreach ($lead['fields'] as $h => $v) {
+                    if (trim((string) $v) !== '' && preg_match('/gatilho|historico|como abordar|evento|tema|observa|o que fazem|publico|sobre a empresa|assuntos|programas|clientes|curadoria|ultima edicao/', norm((string) $h))) {
+                        $hints[] = trim((string) $v);
+                    }
+                }
+                $out[] = '[Contexto do evento ou da empresa: escreva 1 ou 2 frases verdadeiras e específicas ou apague este parágrafo'
+                    . ($hints ? '. Da planilha: ' . mb_strimwidth(implode('; ', $hints), 0, 500, '…') : '') . ']';
+            }
+            if (!$ctxCase) {
+                continue;
+            }
+        }
         if ($isInstruction && str_contains($n, 'caso real') && !str_starts_with($n, '[opcional')) {
             [$case, $why] = pick_case($lead, $templateCode);
             if ($case) {
@@ -218,24 +243,6 @@ function rules_fill(array $lead, string $templateCode, string $subject, string $
                 $notes[] = case_label($case) . ' (' . $why . ')';
                 continue;
             }
-        }
-        if ($isInstruction && str_starts_with($n, '[duas ou tres frases')) {
-            [$snip, $snipHits] = pick_snippet($lead);
-            if ($snip) {
-                $snippetId = (int) $snip['id'];
-                $out[] = snippet_text($snip, $lead);
-                $notes[] = 'Frase pronta: ' . $snip['title'] . ' (' . implode(', ', array_slice($snipHits, 0, 3)) . ')';
-                continue;
-            }
-            $hints = [];
-            foreach ($lead['fields'] as $h => $v) {
-                if (trim((string) $v) !== '' && preg_match('/gatilho|historico|como abordar|evento|tema|observa|o que fazem|publico|sobre a empresa|assuntos|programas|clientes|curadoria|ultima edicao/', norm((string) $h))) {
-                    $hints[] = trim((string) $v);
-                }
-            }
-            $out[] = '[Escreva 2 ou 3 frases específicas sobre a pessoa ou o evento'
-                . ($hints ? '. Da planilha: ' . mb_strimwidth(implode('; ', $hints), 0, 500, '…') : '') . ']';
-            continue;
         }
         if ($isInstruction && str_starts_with($n, '[cite o evento ou cliente')) {
             continue; // opcional na variação para agências

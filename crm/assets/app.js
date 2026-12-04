@@ -394,7 +394,7 @@
       const mail = sel.closest('[data-mail]');
       const ta = $('[data-body]', mail);
       const text = JSON.parse(sel.dataset.snippets || '{}')[sel.value] || '';
-      const slot = ta.value.match(/\[(Escreva 2 ou 3 frases|Duas ou três frases)[^\]]*\]/);
+      const slot = ta.value.match(/\[(Contexto do evento|Escreva 2 ou 3 frases|Duas ou três frases)[^\]]*\]/);
       if (slot) {
         ta.value = ta.value.replace(slot[0], text);
       } else {

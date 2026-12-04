@@ -61,6 +61,7 @@ require CRM_APP . '/reminders.php';
 require CRM_APP . '/ai.php';
 require CRM_APP . '/rules.php';
 require CRM_APP . '/outbox.php';
+require CRM_APP . '/script_import.php';
 require CRM_APP . '/replies.php';
 require CRM_APP . '/backup.php';
 
