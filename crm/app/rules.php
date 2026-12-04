@@ -202,6 +202,7 @@ function rules_fill(array $lead, string $templateCode, string $subject, string $
     $caseText = '';
     $caseLabel = '';
     $snippetId = null;
+    $ev = null;
 
     // 1. Parágrafos que são só instrução entre colchetes
     $paras = preg_split("/\n[ \t]*\n/", $body);
@@ -254,6 +255,10 @@ function rules_fill(array $lead, string $templateCode, string $subject, string $
         $out[] = $p;
     }
     $body = implode("\n\n", $out);
+    if (!empty($ev)) {
+        // convite sem pressão para a próxima edição, no lugar da frase da conversa
+        $body = preg_replace('/Se fizer sentido, posso me apresentar[^.]*\./u', EVENT_INVITE, $body, 1);
+    }
 
     // 2. Trechos opcionais dentro do texto
     $body = preg_replace('/[ \t]*\[(?:Se souber|Novidade, se houver|Opcional)[^\]]*\]/u', '', $body);
@@ -333,6 +338,8 @@ function linkify_text(string $v): string
  * "Evento…", "Início", "Público do evento" e "Observações" da planilha.
  * Retorna null se não houver evento claro.
  */
+const EVENT_INVITE = 'Se for possível e interessar a vocês, posso me apresentar em uma conversa breve, de 20 a 30 minutos, e mostrar o meu conteúdo. Se ele estiver alinhado ao que buscam, fico à disposição para a próxima edição.';
+
 function lead_event_sentence(array $lead): ?array
 {
     $f = [];
@@ -351,7 +358,9 @@ function lead_event_sentence(array $lead): ?array
         return '';
     };
     $bad = fn(string $s) => preg_match('/n[ãa]o (encontrad|informad|definid)|^-+$|^\?$/iu', $s);
-    $close = ' Gostaria de estar na próxima edição, porque acredito que posso acrescentar ao conteúdo e que o tema conversa com o perfil ';
+    // Sem pressão: só mostra que o tema conversa com o público. O convite para a
+    // próxima edição vai no último parágrafo (EVENT_INVITE), no lugar da frase da conversa.
+    $close = ' Acredito que o tema da palestra conversa com o perfil ';
 
     // 1. Coluna do evento (aba Prospecção ou Eventos gratuitos)
     $raw = $pick('/^evento\b/');
@@ -386,7 +395,7 @@ function lead_event_sentence(array $lead): ?array
         $pub = rtrim($pub, '. ');
         $s = 'Vi que vocês ' . ($future ? 'vão realizar ' : 'realizaram ') . $ref
             . ($pub !== '' ? ', que ' . ($future ? 'vai reunir ' : 'reuniu ') . $pub : '') . '.'
-            . $close . ($pub !== '' ? 'desse público.' : 'do público de vocês.');
+            . $close . ($pub !== '' ? 'desse público e pode acrescentar ao conteúdo das próximas edições.' : 'do público de vocês e pode acrescentar ao conteúdo das próximas edições.');
         return ['text' => $s, 'event' => $name];
     }
 
@@ -395,7 +404,7 @@ function lead_event_sentence(array $lead): ?array
     if ($obs !== '' && preg_match('/\b(promove|realiza|organiza)\s+(o|a|os|as)\s+([^.;\n(]{3,70})/iu', $obs, $m)) {
         $verb = ['promove' => 'promovem', 'realiza' => 'realizam', 'organiza' => 'organizam'][mb_strtolower($m[1])];
         $ev = trim($m[3]);
-        return ['text' => 'Vi que vocês ' . $verb . ' ' . mb_strtolower($m[2]) . ' ' . $ev . '.' . $close . 'do público de vocês.', 'event' => $ev];
+        return ['text' => 'Vi que vocês ' . $verb . ' ' . mb_strtolower($m[2]) . ' ' . $ev . '.' . $close . 'do público de vocês e pode acrescentar ao conteúdo das próximas edições.', 'event' => $ev];
     }
     return null;
 }
