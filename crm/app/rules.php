@@ -215,7 +215,11 @@ function rules_fill(array $lead, string $templateCode, string $subject, string $
         $ctxCase = $isInstruction && str_starts_with($n, '[contexto') && str_contains($n, 'caso real');
         if ($isInstruction && (str_starts_with($n, '[duas ou tres frases') || str_starts_with($n, '[contexto'))) {
             [$snip, $snipHits] = pick_snippet($lead);
-            if ($snip) {
+            $ev = lead_event_sentence($lead);
+            if ($ev) {
+                $out[] = $ev['text'];
+                $notes[] = 'Evento citado: ' . $ev['event'] . ' (próxima edição)';
+            } elseif ($snip) {
                 $snippetId = (int) $snip['id'];
                 $out[] = snippet_text($snip, $lead);
                 $notes[] = 'Frase pronta: ' . $snip['title'] . ' (' . implode(', ', array_slice($snipHits, 0, 3)) . ')';
@@ -321,4 +325,77 @@ function linkify_text(string $v): string
         $label = mb_strimwidth(preg_replace('~^https?://(www\.)?~', '', $url), 0, 48, '…');
         return '<a href="' . e($url) . '" target="_blank" rel="noopener">' . e($label) . '</a>';
     }, $html);
+}
+
+/**
+ * Frase sobre o evento que o prospect realizou ou de que participou, ligada à
+ * oportunidade de estar na próxima edição (regra do script). Usa as colunas
+ * "Evento…", "Início", "Público do evento" e "Observações" da planilha.
+ * Retorna null se não houver evento claro.
+ */
+function lead_event_sentence(array $lead): ?array
+{
+    $f = [];
+    foreach ($lead['fields'] as $h => $v) {
+        $v = trim((string) $v);
+        if ($v !== '') {
+            $f[norm((string) $h)] = $v;
+        }
+    }
+    $pick = function (string $re) use ($f): string {
+        foreach ($f as $h => $v) {
+            if (preg_match($re, $h)) {
+                return $v;
+            }
+        }
+        return '';
+    };
+    $bad = fn(string $s) => preg_match('/n[ãa]o (encontrad|informad|definid)|^-+$|^\?$/iu', $s);
+    $close = ' Gostaria de estar na próxima edição, porque acredito que posso acrescentar ao conteúdo e que o tema conversa com o perfil ';
+
+    // 1. Coluna do evento (aba Prospecção ou Eventos gratuitos)
+    $raw = $pick('/^evento\b/');
+    $name = '';
+    if ($raw !== '' && !$bad($raw)) {
+        $name = trim(preg_split('/\s*(?:[,;(\n]| - | – | em \d)/u', $raw)[0]);
+        if (mb_strlen($name) < 3 || mb_strlen($name) > 70 || preg_match('/^\d/', $name)) {
+            $name = '';
+        }
+    }
+    if ($name !== '') {
+        $first = norm(explode(' ', $name)[0]);
+        if (in_array($first, ['convencao', 'semana', 'feira', 'conferencia', 'jornada', 'mostra', 'reuniao', 'imersao'], true)) {
+            $ref = 'a ' . $name;
+        } elseif (in_array($first, ['encontro', 'congresso', 'forum', 'seminario', 'simposio', 'evento', 'workshop', 'summit', 'festival'], true)) {
+            $ref = 'o ' . $name;
+        } else {
+            $ref = 'o evento ' . $name;
+        }
+        $when = $pick('/^inicio\b|^data\b/') ?: $raw;
+        $future = false;
+        if (preg_match('~(\d{1,2})/(\d{1,2})/(\d{4})~', $when, $m)) {
+            $future = mktime(0, 0, 0, (int) $m[2], (int) $m[1], (int) $m[3]) >= strtotime('today');
+        }
+        $pub = $pick('/publico/');
+        if ($pub !== '' && ($bad($pub) || mb_strlen($pub) > 90)) {
+            $pub = '';
+        }
+        if ($pub !== '' && !preg_match('/^\p{Lu}{2}/u', $pub)) {
+            $pub = mb_strtolower(mb_substr($pub, 0, 1)) . mb_substr($pub, 1);
+        }
+        $pub = rtrim($pub, '. ');
+        $s = 'Vi que vocês ' . ($future ? 'vão realizar ' : 'realizaram ') . $ref
+            . ($pub !== '' ? ', que ' . ($future ? 'vai reunir ' : 'reuniu ') . $pub : '') . '.'
+            . $close . ($pub !== '' ? 'desse público.' : 'do público de vocês.');
+        return ['text' => $s, 'event' => $name];
+    }
+
+    // 2. Observações do tipo "Promove o encontro Gente & Gestão"
+    $obs = $pick('/^observa|gatilho|historico/');
+    if ($obs !== '' && preg_match('/\b(promove|realiza|organiza)\s+(o|a|os|as)\s+([^.;\n(]{3,70})/iu', $obs, $m)) {
+        $verb = ['promove' => 'promovem', 'realiza' => 'realizam', 'organiza' => 'organizam'][mb_strtolower($m[1])];
+        $ev = trim($m[3]);
+        return ['text' => 'Vi que vocês ' . $verb . ' ' . mb_strtolower($m[2]) . ' ' . $ev . '.' . $close . 'do público de vocês.', 'event' => $ev];
+    }
+    return null;
 }
