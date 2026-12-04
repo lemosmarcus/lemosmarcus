@@ -26,6 +26,17 @@ function first_name(string $contact): string
     return $first;
 }
 
+/**
+ * Nome da organização como se escreve no e-mail: sem a explicação entre
+ * parênteses da planilha. "AGAS (Associação Gaúcha de Supermercados)" vira
+ * "AGAS"; quem recebe conhece o próprio nome, e o por extenso soa artificial.
+ */
+function short_org_name(string $name): string
+{
+    $short = trim(preg_replace('/\s*\([^()]*\)\s*$/u', '', $name));
+    return $short !== '' ? $short : trim($name);
+}
+
 /** Variáveis disponíveis para um lead. */
 function template_vars(array $lead): array
 {
@@ -35,8 +46,8 @@ function template_vars(array $lead): array
     }
     $vars['Nome'] = first_name($lead['contact']);
     $vars['Contato'] = $lead['contact'];
-    $vars['Empresa'] = $lead['title'];
-    $vars['Evento ou empresa'] = $lead['title'];
+    $vars['Empresa'] = short_org_name((string) $lead['title']);
+    $vars['Evento ou empresa'] = $vars['Empresa'];
     $vars['Assinatura'] = (string) setting('signature', '');
     $vars['Hoje'] = today_br();
     return $vars;
