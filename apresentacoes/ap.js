@@ -22,6 +22,16 @@
     });
   });
 
+  // Gerar PIN numérico (4 a 6 dígitos)
+  document.querySelectorAll('[data-gerar-pin]').forEach(function (b) {
+    b.addEventListener('click', function () {
+      var r = new Uint32Array(1); crypto.getRandomValues(r);
+      var pin = String(100000 + (r[0] % 900000));
+      var i = document.getElementById(b.dataset.gerarPin);
+      i.type = 'text'; i.value = pin; i.focus(); i.select();
+    });
+  });
+
   // Código: só números
   document.querySelectorAll('.campo.codigo').forEach(function (i) {
     i.addEventListener('input', function () { i.value = i.value.replace(/\D/g, '').slice(0, 6); });
@@ -93,6 +103,7 @@
         function proxima(inicio) {
           var fim = Math.min(inicio + PARTE, arq.size), fd = new FormData();
           fd.append('csrf', campo('csrf')); fd.append('acao', 'parte'); fd.append('id', campo('id'));
+          if (campo('token')) fd.append('token', campo('token'));
           fd.append('upload', up); fd.append('nome', arq.name); fd.append('tamanho', arq.size); fd.append('inicio', inicio);
           fd.append('parte', arq.slice(inicio, fim), 'parte');
           return enviarParte(fd, 1).then(function (r) {
@@ -116,7 +127,7 @@
           var enviados = arquivos.length - erros.length;
           var u = new URL(location.href); u.hash = 'arquivos';
           if (enviados > 0) u.searchParams.set('enviados', enviados);
-          location.href = u.href; location.reload();
+          if (u.href === location.href) location.reload(); else location.href = u.href;
         });
     });
   });

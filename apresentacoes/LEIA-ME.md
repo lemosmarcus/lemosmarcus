@@ -59,9 +59,23 @@ Opções, da mais simples à mais técnica:
 3. **Programa de FTP** (FileZilla, por exemplo), se a empresa permitir, para a
    mesma pasta `dados/entrada/`.
 
-Se o bloqueio for total (a empresa barra qualquer envio, inclusive ao cPanel),
-não há como contornar só pelo site: use o celular ou um computador pessoal.
-Posso, se quiser, criar um envio por link protegido ou outra alternativa.
+4. **Link de envio protegido** (abaixo) — uma página só para enviar arquivos,
+   sem precisar entrar no painel.
+
+### Link de envio protegido
+
+Na página de uma área, em **"Link de envio protegido"**, crie um link com um
+**PIN** (4 a 8 dígitos) e uma validade. O link abre uma página simples
+(`/apresentacoes/enviar.php?t=...`) onde, após digitar o PIN, dá para enviar
+arquivos direto para aquela área — do celular, de casa ou de qualquer lugar,
+sem a senha do painel. Útil quando o computador do trabalho bloqueia uploads.
+
+- Guarde o PIN: ele aparece só na hora de criar. Para trocá-lo, gere um novo.
+- Use o botão **Copiar** para enviar o link a você mesmo (ou a quem for subir
+  os arquivos). Combine o PIN por outro canal.
+- O link usa o mesmo envio em partes, então aceita arquivos grandes e se
+  recupera de quedas de conexão.
+- **Revogar link** desativa o endereço na hora.
 
 ### Recomendado: e-mails fora do spam
 

@@ -43,6 +43,9 @@ const TAMANHO_MAXIMO_ARQUIVO = 5 * 1024 * 1024 * 1024;
 // (o ZIP é montado no servidor e ocupa espaço temporário). Padrão: 500 MB.
 const ZIP_MAXIMO = 500 * 1024 * 1024;
 
+// Validade padrão (em dias) de um link de envio protegido, ao criar ou renovar.
+const LINK_VALIDADE_DIAS = 14;
+
 // Tipos de arquivo aceitos para os materiais
 const EXTENSOES_PERMITIDAS = ['pdf','ppt','pptx','pps','ppsx','key','doc','docx','xls','xlsx',
     'odp','odt','zip','mp4','mov','m4v','mp3','wav','jpg','jpeg','png','gif','webp','txt'];

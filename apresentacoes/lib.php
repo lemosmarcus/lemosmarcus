@@ -177,6 +177,74 @@ function titulo_da_area($db, $a) {
     ];
 }
 
+function adicionar_arquivo($area_id, $fid, $nome, $tamanho) {
+    $novo = ['id' => $fid, 'nome' => $nome, 'tamanho' => $tamanho, 'enviado_em' => agora()->format(DATE_ATOM), 'downloads' => 0];
+    base_alterar(function (&$db) use ($area_id, $novo) {
+        foreach ($db['areas'] as &$a) if ($a['id'] === $area_id) $a['arquivos'][] = $novo;
+    });
+}
+function responder_json($dados, $status = 200) {
+    http_response_code($status);
+    header('Content-Type: application/json; charset=utf-8');
+    echo json_encode($dados, JSON_UNESCAPED_UNICODE);
+    exit;
+}
+// Recebe um pedaço de um arquivo grande e, no último pedaço, guarda o arquivo na área.
+// A autorização (painel ou link protegido) é feita por quem chama.
+function processar_parte($area, $aoConcluir = null) {
+    @set_time_limit(0);
+    $id = $area['id'];
+    $up = (string)($_POST['upload'] ?? '');
+    $nome = nome_seguro($_POST['nome'] ?? '');
+    $total = (int)($_POST['tamanho'] ?? -1);
+    $inicio = (int)($_POST['inicio'] ?? -1);
+    $parte = $_FILES['parte'] ?? null;
+    if (!preg_match('/^[a-f0-9]{16,40}$/', $up) || $total < 0 || $inicio < 0) responder_json(['erro' => 'Envio inválido.'], 400);
+    if (!in_array(extensao($nome), EXTENSOES_PERMITIDAS, true)) responder_json(['erro' => "“$nome”: tipo de arquivo não permitido."], 400);
+    if ($total > TAMANHO_MAXIMO_ARQUIVO) responder_json(['erro' => "“$nome” passa do tamanho máximo (" . tamanho_legivel(TAMANHO_MAXIMO_ARQUIVO) . ').'], 400);
+    if (!$parte || $parte['error'] !== UPLOAD_ERR_OK) responder_json(['erro' => 'Um pedaço do arquivo não chegou. Tentando de novo…', 'repetir' => true], 400);
+
+    $tmpdir = dir_dados('tmp');
+    foreach (glob($tmpdir . '/*.parte') ?: [] as $velho) if (filemtime($velho) < time() - 86400) @unlink($velho);
+    if ($inicio === 0) {
+        $livre = @disk_free_space($tmpdir);
+        if ($livre !== false && $livre < $total + 50 * 1024 * 1024) responder_json(['erro' => 'Sem espaço suficiente na hospedagem para este arquivo.'], 507);
+    }
+    $alvo = $tmpdir . '/' . $up . '.parte';
+    clearstatcache();
+    $atual = is_file($alvo) ? filesize($alvo) : 0;
+    $tam = (int)$parte['size'];
+    if ($atual === $inicio + $tam && $inicio + $tam < $total) responder_json(['ok' => true, 'recebido' => $atual]); // pedaço repetido
+    if ($atual !== $inicio) responder_json(['erro' => 'Fora de ordem.', 'recebido' => $atual], 409);
+    $in = fopen($parte['tmp_name'], 'rb');
+    $out = fopen($alvo, 'ab');
+    stream_copy_to_stream($in, $out);
+    fclose($in); fclose($out);
+    clearstatcache();
+    $atual = filesize($alvo);
+    if ($atual < $total) responder_json(['ok' => true, 'recebido' => $atual]);
+    if ($atual !== $total) { @unlink($alvo); responder_json(['erro' => "“$nome” chegou com tamanho diferente. Envie de novo."], 400); }
+    $fid = novo_id(8);
+    if (!@rename($alvo, dir_dados('arquivos/' . $id) . '/' . $fid)) responder_json(['erro' => "Falha ao salvar “$nome”."], 500);
+    adicionar_arquivo($id, $fid, $nome, $total);
+    if ($aoConcluir) $aoConcluir($fid, $nome, $total);
+    responder_json(['ok' => true, 'concluido' => true, 'recebido' => $total]);
+}
+
+/* ---------- Link de envio protegido ---------- */
+
+function link_envio_url($token) { return url_absoluta('enviar.php') . '?t=' . $token; }
+function area_por_token($db, $token) {
+    if (!preg_match('/^[a-f0-9]{24,40}$/', (string)$token)) return null;
+    foreach ($db['areas'] as $a) if (!empty($a['link']['token']) && hash_equals($a['link']['token'], $token)) return $a;
+    return null;
+}
+function link_valido($a) {
+    if (empty($a['link']['token'])) return false;
+    $d = data_valida($a['link']['expira'] ?? '') ? $a['link']['expira'] : '1970-01-01';
+    return agora() <= new DateTimeImmutable($d . ' 23:59:59', new DateTimeZone(FUSO));
+}
+
 /* ---------- Expiração ---------- */
 
 function fim_do_acesso($a) {

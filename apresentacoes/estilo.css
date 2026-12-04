@@ -220,3 +220,26 @@
 .ml.admin ul.entrada-lista{list-style:none;margin-top:12px}
 .ml.admin .entrada-lista li{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:12px;padding:10px 0;border-bottom:1px solid #ddd}
 .ml.admin .entrada-lista .btn{padding:8px 16px;font-size:14px}
+
+/* Link de envio protegido (painel) */
+.ml.admin #link .lead-adm{max-width:70ch}
+.ml.admin .link-box{background:var(--gelo);padding:24px;margin-bottom:28px;max-width:760px}
+.ml.admin .link-box label{display:block;font-weight:600;font-size:15px;margin:14px 0 6px}
+.ml.admin .link-copia{display:flex;gap:10px;align-items:stretch}
+.ml.admin .link-copia .campo{flex:1;font-size:14px;background:var(--branco)}
+.ml.admin .link-copia .btn{white-space:nowrap}
+.ml.admin .envios-link{margin-top:12px;font-size:14px;color:var(--cinza)}
+.ml.admin .link-form{max-width:760px}
+.ml.admin .link-form h3{font:400 30px/1 var(--titulo);margin:8px 0 10px}
+.ml.admin [data-gerar-pin]{min-width:72px}
+
+/* Página pública de envio por link */
+.ml.ap.envio .envio-cartao .upload{display:grid;gap:14px}
+.ml.ap.envio .soltar{position:relative;display:block;border:2px dashed #888;background:var(--branco);padding:28px;text-align:center;cursor:pointer;font-size:15px}
+.ml.ap.envio .soltar:hover,.ml.ap.envio .soltar.sobre{border-color:var(--preto);background:#fff8e6}
+.ml.ap.envio .soltar input{position:absolute;inset:0;opacity:0;cursor:pointer;width:100%}
+.ml.ap.envio .soltar b{font-size:16px}
+.ml.ap.envio .progresso{height:10px;background:#ddd}
+.ml.ap.envio .progresso span{display:block;height:100%;width:0;background:var(--ambar);transition:width .2s}
+.ml.ap.envio .progresso-txt{font-size:14px;color:var(--cinza);min-height:1.3em;margin:0}
+.ml.ap.envio .envio-cartao .btn{width:100%}

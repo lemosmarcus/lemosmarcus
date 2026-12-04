@@ -138,60 +138,6 @@ function erro_upload($cod, $nome) {
         default: return "Não foi possível receber “$nome” (erro $cod).";
     }
 }
-function adicionar_arquivo($area_id, $fid, $nome, $tamanho) {
-    $novo = ['id' => $fid, 'nome' => $nome, 'tamanho' => $tamanho, 'enviado_em' => agora()->format(DATE_ATOM), 'downloads' => 0];
-    base_alterar(function (&$db) use ($area_id, $novo) {
-        foreach ($db['areas'] as &$a) if ($a['id'] === $area_id) $a['arquivos'][] = $novo;
-    });
-}
-function responder_json($dados, $status = 200) {
-    http_response_code($status);
-    header('Content-Type: application/json; charset=utf-8');
-    echo json_encode($dados, JSON_UNESCAPED_UNICODE);
-    exit;
-}
-// Recebe um pedaço de um arquivo grande. O navegador envia os pedaços em ordem;
-// o servidor junta tudo e, no último, coloca o arquivo na área.
-function receber_parte($db, $id) {
-    session_write_close();
-    @set_time_limit(0);
-    $area = area_por_id($db, $id);
-    $up = (string)($_POST['upload'] ?? '');
-    $nome = nome_seguro($_POST['nome'] ?? '');
-    $total = (int)($_POST['tamanho'] ?? -1);
-    $inicio = (int)($_POST['inicio'] ?? -1);
-    $parte = $_FILES['parte'] ?? null;
-    if (!$area) responder_json(['erro' => 'Área não encontrada.'], 404);
-    if (!preg_match('/^[a-f0-9]{16,40}$/', $up) || $total < 0 || $inicio < 0) responder_json(['erro' => 'Envio inválido.'], 400);
-    if (!in_array(extensao($nome), EXTENSOES_PERMITIDAS, true)) responder_json(['erro' => "“$nome”: tipo de arquivo não permitido."], 400);
-    if ($total > TAMANHO_MAXIMO_ARQUIVO) responder_json(['erro' => "“$nome” passa do tamanho máximo (" . tamanho_legivel(TAMANHO_MAXIMO_ARQUIVO) . ').'], 400);
-    if (!$parte || $parte['error'] !== UPLOAD_ERR_OK) responder_json(['erro' => 'Um pedaço do arquivo não chegou. Tentando de novo…', 'repetir' => true], 400);
-
-    $tmpdir = dir_dados('tmp');
-    foreach (glob($tmpdir . '/*.parte') ?: [] as $velho) if (filemtime($velho) < time() - 86400) @unlink($velho);
-    if ($inicio === 0) {
-        $livre = @disk_free_space($tmpdir);
-        if ($livre !== false && $livre < $total + 50 * 1024 * 1024) responder_json(['erro' => 'Sem espaço suficiente na hospedagem para este arquivo.'], 507);
-    }
-    $alvo = $tmpdir . '/' . $up . '.parte';
-    clearstatcache();
-    $atual = is_file($alvo) ? filesize($alvo) : 0;
-    $tam = (int)$parte['size'];
-    if ($atual === $inicio + $tam && $inicio + $tam < $total) responder_json(['ok' => true, 'recebido' => $atual]); // pedaço repetido
-    if ($atual !== $inicio) responder_json(['erro' => 'Fora de ordem.', 'recebido' => $atual], 409);
-    $in = fopen($parte['tmp_name'], 'rb');
-    $out = fopen($alvo, 'ab');
-    stream_copy_to_stream($in, $out);
-    fclose($in); fclose($out);
-    clearstatcache();
-    $atual = filesize($alvo);
-    if ($atual < $total) responder_json(['ok' => true, 'recebido' => $atual]);
-    if ($atual !== $total) { @unlink($alvo); responder_json(['erro' => "“$nome” chegou com tamanho diferente. Envie de novo."], 400); }
-    $fid = novo_id(8);
-    if (!@rename($alvo, dir_dados('arquivos/' . $id) . '/' . $fid)) responder_json(['erro' => "Falha ao salvar “$nome”."], 500);
-    adicionar_arquivo($id, $fid, $nome, $total);
-    responder_json(['ok' => true, 'concluido' => true, 'recebido' => $total]);
-}
 function apagar_pasta($d) {
     if (!is_dir($d)) return;
     foreach (scandir($d) as $f) if ($f !== '.' && $f !== '..') { is_dir("$d/$f") ? apagar_pasta("$d/$f") : @unlink("$d/$f"); }
@@ -217,7 +163,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $acao = $_POST['acao'] ?? '';
     $id = (string)($_POST['id'] ?? '');
 
-    if ($acao === 'parte') receber_parte($db, $id);
+    if ($acao === 'parte') {
+        $area = area_por_id($db, $id);
+        if (!$area) responder_json(['erro' => 'Área não encontrada.'], 404);
+        session_write_close();
+        processar_parte($area);
+    }
 
     if ($acao === 'importar') {
         $area = area_por_id($db, $id);
@@ -231,6 +182,33 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         adicionar_arquivo($id, $fid, $nome, filesize($destino));
         flash('ok', '“' . h($nome) . '” adicionado à área.');
         voltar_area($id, '#arquivos');
+    }
+
+    if ($acao === 'criar_link') {
+        $area = area_por_id($db, $id);
+        if (!$area) { flash('erro', 'Área não encontrada.'); header('Location: ./'); exit; }
+        $pin = preg_replace('/\D/', '', (string)($_POST['pin'] ?? ''));
+        $ate = (string)($_POST['ate'] ?? '');
+        if (!data_valida($ate) || $ate < agora()->format('Y-m-d')) $ate = agora()->modify('+' . LINK_VALIDADE_DIAS . ' days')->format('Y-m-d');
+        $manter = !empty($_POST['manter_token']) && !empty($area['link']['token']);
+        if (!$manter && ($pin === '' || strlen($pin) < 4)) { flash('erro', 'Defina um PIN de 4 a 8 dígitos para proteger o link.'); voltar_area($id, '#link'); }
+        base_alterar(function (&$db) use ($id, $pin, $ate, $manter) {
+            foreach ($db['areas'] as &$a) if ($a['id'] === $id) {
+                $token = ($manter && !empty($a['link']['token'])) ? $a['link']['token'] : novo_id(16);
+                $pinHash = $a['link']['pin'] ?? '';
+                if ($pin !== '') $pinHash = password_hash($pin, PASSWORD_DEFAULT);
+                $a['link'] = ['token' => $token, 'pin' => $pinHash, 'expira' => $ate, 'criado_em' => agora()->format(DATE_ATOM), 'envios' => $a['link']['envios'] ?? 0];
+            }
+        });
+        if ($pin !== '') $_SESSION['pin_mostrar'][$id] = $pin;
+        flash('ok', $manter ? 'Link atualizado.' : 'Link de envio criado.');
+        voltar_area($id, '#link');
+    }
+
+    if ($acao === 'revogar_link') {
+        base_alterar(function (&$db) use ($id) { foreach ($db['areas'] as &$a) if ($a['id'] === $id) $a['link'] = null; });
+        flash('ok', 'Link de envio revogado. Ele deixou de funcionar.');
+        voltar_area($id, '#link');
     }
 
     if ($acao === 'sair') {
@@ -644,6 +622,54 @@ if ($p === 'area') {
         </ul>
         <?php else: ?><p class="opc">Nenhum arquivo na pasta de entrada.</p><?php endif; ?>
       </details>
+    </div></section>
+
+    <section class="adm-bloco" id="link"><div class="w">
+      <h2>Link de envio protegido</h2>
+      <p class="lead-adm">Uma página só para <b>enviar arquivos</b> a esta área, sem entrar no painel. Abra o link em qualquer aparelho ou rede (celular, casa) e envie — útil quando o computador do trabalho bloqueia uploads. Protegido por PIN e com validade.</p>
+      <?php $temLink = !empty($a['link']['token']); $linkValido = $temLink && link_valido($a); $pinMostrar = $_SESSION['pin_mostrar'][$a['id']] ?? ''; unset($_SESSION['pin_mostrar'][$a['id']]); ?>
+      <?php if ($temLink): $u = link_envio_url($a['link']['token']); ?>
+        <div class="link-box">
+          <p class="chip <?= $linkValido ? 'ativo' : 'expirado' ?>"><?= $linkValido ? 'Link ativo até 23h59 de ' . h(data_br($a['link']['expira'])) : 'Link expirado em ' . h(data_br($a['link']['expira'])) ?></p>
+          <label>Endereço do link</label>
+          <div class="link-copia">
+            <input class="campo" readonly value="<?= h($u) ?>" onclick="this.select()">
+            <button type="button" class="btn" data-copiar="<?= h($u) ?>">Copiar</button>
+          </div>
+          <?php if ($pinMostrar !== ''): ?>
+            <p class="aviso-box ok">PIN deste link: <b style="font-size:20px;letter-spacing:2px"><?= h($pinMostrar) ?></b> — anote agora; por segurança ele não volta a aparecer.</p>
+          <?php else: ?>
+            <p class="opc">O PIN foi definido por você. Se esqueceu, gere um novo PIN abaixo.</p>
+          <?php endif; ?>
+          <p class="envios-link"><?= (int)($a['link']['envios'] ?? 0) ?> arquivo(s) já enviados por este link.</p>
+        </div>
+      <?php endif; ?>
+
+      <form method="post" class="painel-form link-form">
+        <?= csrf_campo() ?><input type="hidden" name="acao" value="criar_link"><input type="hidden" name="id" value="<?= h($a['id']) ?>">
+        <h3><?= $temLink ? 'Renovar ou trocar o PIN' : 'Criar o link' ?></h3>
+        <div class="duas">
+          <div>
+            <label for="pin">PIN de acesso <span class="opc"><?= $temLink ? '4 a 8 dígitos · deixe em branco para manter o atual' : '4 a 8 dígitos' ?></span></label>
+            <div class="senha-wrap">
+              <input class="campo" id="pin" name="pin" inputmode="numeric" pattern="[0-9]{4,8}" maxlength="8" <?= $temLink ? '' : 'required' ?> autocomplete="off">
+              <button type="button" class="ver-senha" data-gerar-pin="pin">Gerar</button>
+            </div>
+          </div>
+          <div>
+            <label for="ate-link">Validade do link <span class="opc">23h59 deste dia</span></label>
+            <input class="campo" type="date" id="ate-link" name="ate" min="<?= h(agora()->format('Y-m-d')) ?>" value="<?= h($temLink ? $a['link']['expira'] : agora()->modify('+' . LINK_VALIDADE_DIAS . ' days')->format('Y-m-d')) ?>">
+          </div>
+        </div>
+        <?php if ($temLink): ?><input type="hidden" name="manter_token" value="1"><?php endif; ?>
+        <div class="row">
+          <button class="btn escuro" type="submit"><?= $temLink ? 'Atualizar link' : 'Criar link de envio' ?></button>
+          <?php if ($temLink): ?><button class="link perigo" type="submit" form="form-revogar-link">Revogar link</button><?php endif; ?>
+        </div>
+      </form>
+      <?php if ($temLink): ?>
+      <form method="post" id="form-revogar-link" data-confirmar="Revogar o link? Ele deixará de funcionar imediatamente."><?= csrf_campo() ?><input type="hidden" name="acao" value="revogar_link"><input type="hidden" name="id" value="<?= h($a['id']) ?>"></form>
+      <?php endif; ?>
     </div></section>
     <?php endif; ?>
 
