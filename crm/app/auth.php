@@ -11,6 +11,9 @@ const LOGIN_WINDOW = 900; // 15 min
 
 function current_user(): ?array
 {
+    if (isset($GLOBALS['CRM_ACTING_USER'])) {
+        return $GLOBALS['CRM_ACTING_USER']; // envios da fila: em nome de quem agendou
+    }
     static $user = false;
     if ($user !== false && ($user === null || ($user['id'] ?? 0) === ($_SESSION['uid'] ?? 0))) {
         return $user;

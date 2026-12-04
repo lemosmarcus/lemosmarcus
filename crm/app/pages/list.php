@@ -37,6 +37,7 @@ $hasStatus = tab_roles($tab)['status'] !== null;
   <div class="bulkbar" data-bulkbar hidden>
     <span><b data-selected-count>0</b> selecionados</span>
     <button class="btn btn-primary" name="p" value="email">✉ E-mail em massa</button>
+    <button class="btn" name="p" value="auto" title="Monta os e-mails sozinho, tira os [colchetes] sem dado e envia agora ou agendado">⚡ Disparo automático</button>
     <button class="btn btn-wa" name="p" value="whatsapp">WhatsApp em sequência</button>
   </div>
   <div class="table-wrap">

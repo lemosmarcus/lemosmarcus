@@ -116,7 +116,16 @@ layout_start('E-mail', ['active' => 'list', 'tab' => $tab, 'main_class' => 'cont
     <?php if (!$bulk): ?>
     <div class="row-actions">
       <button class="btn" type="button" data-send="draft">Salvar rascunho no Gmail</button>
+      <button class="btn" type="button" data-schedule-toggle>🕒 Agendar envio</button>
       <button class="btn btn-primary" type="button" data-send="send">Enviar agora</button>
+    </div>
+    <div class="sched-row" data-schedule-row hidden>
+      <div class="dt-row">
+        <label>Data<input type="date" data-sched-date min="<?= e(date('Y-m-d')) ?>" value="<?= e(date('Y-m-d', strtotime('+1 day'))) ?>"></label>
+        <label>Hora<input type="time" data-sched-time value="09:00"></label>
+      </div>
+      <button class="btn btn-primary" type="button" data-schedule-confirm>Confirmar agendamento</button>
+      <p class="small muted">O e-mail fica pronto na fila e sai sozinho na hora marcada (pelo cron, mesmo com o CRM fechado). Acompanhe ou cancele em <a href="<?= e(url('outbox')) ?>">Envios</a>.</p>
     </div>
     <?php endif; ?>
     </div>
@@ -129,7 +138,16 @@ layout_start('E-mail', ['active' => 'list', 'tab' => $tab, 'main_class' => 'cont
     <div class="progress" hidden data-progress><div></div></div>
     <div class="row-actions">
       <button class="btn" type="button" data-send-all="draft">Criar todos como rascunho no Gmail</button>
+      <button class="btn" type="button" data-schedule-toggle>🕒 Agendar todos</button>
       <button class="btn btn-primary" type="button" data-send-all="send">Enviar todos</button>
+    </div>
+    <div class="sched-row" data-schedule-row hidden>
+      <div class="dt-row">
+        <label>A partir de<input type="date" data-sched-date min="<?= e(date('Y-m-d')) ?>" value="<?= e(date('Y-m-d', strtotime('+1 day'))) ?>"></label>
+        <label>Hora<input type="time" data-sched-time value="09:00"></label>
+      </div>
+      <button class="btn btn-primary" type="button" data-schedule-all>Confirmar agendamento</button>
+      <p class="small muted">Os e-mails saem um por vez, a partir desse horário, com cerca de <?= (int) round(outbox_cfg()['interval'] / 60) ?> min entre um e outro.</p>
     </div>
     <p class="small muted">Os envios saem um por vez, com intervalo de alguns segundos. E-mails com <b>[colchetes]</b> não preenchidos ficam de fora até você completar.</p>
   </div>

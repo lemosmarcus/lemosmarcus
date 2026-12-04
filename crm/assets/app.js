@@ -98,6 +98,61 @@
       rf.elements.date.value = d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate());
       $$('[data-days]', rf).forEach((x) => x.classList.toggle('on', x === b));
     }));
+    // Google Agenda: abre o evento pronto (precisa ser no clique, senão o navegador bloqueia)
+    const gcal = $('[data-gcal-add]', rf);
+    if (gcal) {
+      try { gcal.checked = localStorage.getItem('crm_gcal') === '1'; } catch (e) { /* sem storage */ }
+      gcal.addEventListener('change', () => { try { localStorage.setItem('crm_gcal', gcal.checked ? '1' : '0'); } catch (e) { /* sem storage */ } });
+      rf.addEventListener('submit', () => {
+        if (!gcal.checked || !rf.elements.date.value) return;
+        const d = rf.elements.date.value.replace(/-/g, '');
+        const t = (rf.elements.time.value || '09:00').split(':');
+        const start = new Date(2000, 0, 1, +t[0], +t[1]);
+        const end = new Date(start.getTime() + 15 * 60000);
+        const hm = (x) => String(x.getHours()).padStart(2, '0') + String(x.getMinutes()).padStart(2, '0') + '00';
+        const note = rf.elements.note.value.trim();
+        const q = new URLSearchParams({
+          action: 'TEMPLATE', text: rf.dataset.gcalTitle,
+          dates: d + 'T' + hm(start) + '/' + d + 'T' + hm(end), ctz: 'America/Sao_Paulo',
+          details: (note ? note + '\n\n' : '') + rf.dataset.gcalDetails,
+        });
+        window.open('https://calendar.google.com/calendar/render?' + q.toString(), '_blank', 'noopener');
+      }, true);
+    }
+  }
+
+  // ---------- Disparo automático ----------
+  const af = $('[data-auto-form]');
+  if (af) {
+    const at = $('[data-when-at]', af);
+    $$('[data-when]', af).forEach((r) => r.addEventListener('change', () => { at.hidden = af.elements.when.value !== 'at'; }));
+    const cnt = $('[data-auto-count]', af);
+    const upd = () => {
+      const n = $$('[data-auto-pick]:checked', af).length;
+      cnt.textContent = n;
+      $('button[type=submit]', af).disabled = !n;
+    };
+    $$('[data-auto-pick]', af).forEach((c) => c.addEventListener('change', upd));
+  }
+
+  // ---------- Fila de envios: enquanto a página estiver aberta, vai enviando ----------
+  const ob = $('[data-outbox]');
+  if (ob && +ob.dataset.pending > 0) {
+    const status = $('[data-outbox-status]');
+    let busy = false;
+    const tick = async () => {
+      if (busy || document.hidden) return;
+      busy = true;
+      try {
+        const r = await api('outbox_tick', {}, 150000);
+        if (r.sent) { status.textContent = 'Enviado. Atualizando…'; setTimeout(() => location.reload(), 800); return; }
+        status.textContent = r.due ? 'Aguardando o intervalo de segurança para o próximo envio…' : (r.pending ? 'Próximos envios no horário marcado.' : '');
+        if (!r.pending) setTimeout(() => location.reload(), 800);
+      } catch (e) { status.textContent = 'Fila: ' + e.message; }
+      busy = false;
+    };
+    setTimeout(tick, 1500);
+    setInterval(tick, 30000);
   }
 
   function autogrow(t) { t.style.height = 'auto'; t.style.height = Math.min(t.scrollHeight + 2, 900) + 'px'; }
@@ -482,6 +537,80 @@
         }
         $$('[data-send-all]', compose).forEach((b) => (b.disabled = false));
         toast(okN + ' de ' + n + ' concluído(s).', okN < n);
+      }
+    });
+
+    // ---- agendar envio ----
+    async function schedule(mail, when, seq, batch) {
+      const state = $('[data-state]', mail);
+      if (mail.dataset.done) return true;
+      const to = $('[data-to]', mail).value.trim();
+      if (!to) { state.textContent = 'Sem destinatário'; state.className = 'mail-state err'; return false; }
+      if (mail.dataset.pending) { state.textContent = 'Complete os [colchetes]'; state.className = 'mail-state err'; return false; }
+      const reply = $('[data-reply]', mail);
+      try {
+        const r = await api('schedule_email', Object.assign({
+          tab: mail.dataset.tab, row: +mail.dataset.row, key: mail.dataset.key, to, send_at: when, seq, batch,
+          subject: $('[data-subject]', mail).value, body: $('[data-body]', mail).value,
+          reply: reply ? reply.checked : false, template: mail.dataset.tpl,
+          save_email: !!($('[data-save-email]', mail) || {}).checked,
+        }, opts()));
+        state.textContent = '🕒 Agendado para ' + r.send_at;
+        state.className = 'mail-state ok';
+        mail.dataset.done = '1';
+        mail.classList.add('done');
+        $$('button', mail).forEach((b) => (b.disabled = true));
+        return true;
+      } catch (err) {
+        state.textContent = err.message;
+        state.className = 'mail-state err';
+        return false;
+      }
+    }
+    function schedWhen(scope) {
+      const d = $('[data-sched-date]', scope).value;
+      const t = $('[data-sched-time]', scope).value || '09:00';
+      if (!d) { toast('Escolha a data do envio.', true); return null; }
+      const when = new Date(d + 'T' + t);
+      if (when.getTime() < Date.now() - 60000) { toast('Escolha um horário no futuro.', true); return null; }
+      return d + ' ' + t;
+    }
+    compose.addEventListener('click', async (e) => {
+      const tog = e.target.closest('[data-schedule-toggle]');
+      if (tog) {
+        const row = $('[data-schedule-row]', tog.closest('[data-mail], .sticky-bulk'));
+        row.hidden = !row.hidden;
+        if (!row.hidden) $('[data-sched-date]', row).focus();
+        return;
+      }
+      const one = e.target.closest('[data-schedule-confirm]');
+      if (one) {
+        const mail = one.closest('[data-mail]');
+        const problem = precheck(mail);
+        if (problem) { showProblem(mail, problem); return; }
+        const when = schedWhen(one.closest('[data-schedule-row]'));
+        if (!when) return;
+        one.disabled = true;
+        if (await schedule(mail, when, 0, '')) {
+          toast('E-mail agendado. Ele aparece em Envios até sair.');
+          $('[data-schedule-row]', mail).hidden = true;
+        } else { one.disabled = false; toast('Não foi agendado: ' + $('[data-state]', mail).textContent, true); }
+        return;
+      }
+      const all = e.target.closest('[data-schedule-all]');
+      if (all) {
+        const when = schedWhen(all.closest('[data-schedule-row]'));
+        if (!when) return;
+        const ready = mails.filter((m) => !m.dataset.done && !m.dataset.pending && $('[data-to]', m).value.trim());
+        const blocked = mails.filter((m) => !m.dataset.done).length - ready.length;
+        if (!ready.length) return toast('Nenhum e-mail pronto. Complete os [colchetes] e os destinatários.', true);
+        if (!confirm('Agendar ' + ready.length + ' e-mail(s) a partir de ' + when.split(' ')[0].split('-').reverse().join('/') + ' ' + when.split(' ')[1] + '?' + (blocked ? ' (' + blocked + ' fica(m) de fora por pendência)' : ''))) return;
+        all.disabled = true;
+        const batch = 'b' + Date.now();
+        let okN = 0;
+        for (let i = 0; i < ready.length; i++) { if (await schedule(ready[i], when, i, batch)) okN++; }
+        all.disabled = false;
+        toast(okN + ' de ' + ready.length + ' agendado(s). Acompanhe em Envios.', okN < ready.length);
       }
     });
   }

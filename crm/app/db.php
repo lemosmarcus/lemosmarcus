@@ -139,6 +139,35 @@ function migrate(PDO $pdo): void
                 updated_at TEXT
             );
         SQL,
+        5 => <<<SQL
+            CREATE TABLE outbox (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                user_id INTEGER,
+                batch TEXT,
+                mode TEXT NOT NULL,
+                tab TEXT NOT NULL,
+                row_key TEXT NOT NULL,
+                row_num INTEGER NOT NULL,
+                title TEXT,
+                to_addr TEXT NOT NULL,
+                subject TEXT NOT NULL,
+                body TEXT NOT NULL,
+                attachments TEXT,
+                status_after TEXT,
+                template TEXT,
+                reply INTEGER NOT NULL DEFAULT 0,
+                save_email INTEGER NOT NULL DEFAULT 0,
+                send_at TEXT NOT NULL,
+                state TEXT NOT NULL,
+                attempts INTEGER NOT NULL DEFAULT 0,
+                locked_at TEXT,
+                error TEXT,
+                sent_at TEXT,
+                created_at TEXT NOT NULL
+            );
+            CREATE INDEX idx_outbox_due ON outbox(state, send_at);
+            CREATE INDEX idx_outbox_lead ON outbox(tab, row_key);
+        SQL,
     ];
     foreach ($migrations as $v => $sql) {
         if ($v > $version) {

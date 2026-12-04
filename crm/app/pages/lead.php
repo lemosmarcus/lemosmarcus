@@ -165,7 +165,8 @@ layout_start($lead['title'], ['active' => 'board', 'tab' => $tab]);
           <?php endif; ?>
         </div>
       <?php endforeach; ?>
-      <form method="post" class="stack" data-remind-form>
+      <form method="post" class="stack" data-remind-form data-gcal-title="Follow-up: <?= e($lead['title']) ?>"
+        data-gcal-details="<?= e(trim(($lead['contact'] ? 'Contato: ' . $lead['contact'] . "\n" : '') . ($lead['emails'] ? 'E-mail: ' . implode(', ', $lead['emails']) . "\n" : '') . 'Abrir no CRM: ' . url('lead', ['tab' => $tab, 'row' => $lead['row']]))) ?>">
         <?= csrf_field() ?><input type="hidden" name="action" value="remind">
         <div class="quick-dates">
           <button type="button" class="chip" data-days="3">+3 dias</button>
@@ -183,8 +184,9 @@ layout_start($lead['title'], ['active' => 'board', 'tab' => $tab]);
           <select name="user_id"><?php foreach ($users as $us): ?><option value="<?= (int) $us['id'] ?>" <?= (int) $us['id'] === (int) current_user()['id'] ? 'selected' : '' ?>><?= e($us['name']) ?></option><?php endforeach; ?></select>
         </label>
         <?php endif; ?>
+        <label class="check"><input type="checkbox" data-gcal-add> Incluir também no Google Agenda</label>
         <button class="btn" type="submit">Agendar</button>
-        <p class="small muted">Na data e hora marcadas chega um e-mail com os dados do lead. No celular, o Gmail avisa.</p>
+        <p class="small muted">Na data e hora marcadas chega um e-mail com os dados do lead. Marcando a opção acima, o Google Agenda abre com o evento pronto para salvar (no celular, abre o app ou a página da Agenda) e avisa no horário.</p>
       </form>
     </div>
 

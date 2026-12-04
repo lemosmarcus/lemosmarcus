@@ -47,65 +47,50 @@ switch ($action) {
         json_out(['ok' => true, 'row' => $updated['row']]);
     }
 
-    case 'email': {
+    case 'email':
+    case 'schedule_email': {
         $lead = api_lead($in);
-        $send = ($in['mode'] ?? 'draft') === 'send';
-        $to = array_values(array_filter(array_map('trim', preg_split('/[,;]+/', (string) ($in['to'] ?? '')))));
-        foreach ($to as $addr) {
-            if (!filter_var($addr, FILTER_VALIDATE_EMAIL)) {
-                json_out(['ok' => false, 'error' => 'E-mail inválido: ' . $addr], 400);
-            }
+        try {
+            $to = parse_recipients((string) ($in['to'] ?? ''));
+        } catch (InvalidArgumentException $e) {
+            json_out(['ok' => false, 'error' => $e->getMessage()], 400);
         }
         $subject = trim((string) ($in['subject'] ?? ''));
         $body = (string) ($in['body'] ?? '');
         if (!$to || $subject === '' || trim($body) === '') {
             json_out(['ok' => false, 'error' => 'Preencha destinatário, assunto e mensagem.'], 400);
         }
-        $atts = [];
-        foreach ((array) ($in['attachments'] ?? []) as $id) {
-            if ($a = attachment((int) $id)) {
-                $atts[] = $a;
-            }
-        }
-        $threadId = null;
-        $thread = [];
-        if (!empty($in['reply']) && ($last = last_email_sent($lead['tab'], $lead['key']))) {
-            $threadId = $last['thread_id'] ?? null;
-            $h = gmail_message_headers((string) $last['message_id']);
-            if (!empty($h['Message-ID'])) {
-                $thread = ['in_reply_to' => $h['Message-ID'], 'references' => $h['Message-ID']];
-            }
-        }
-        $from = sender_email();
-        if ($from === '') {
-            json_out(['ok' => false, 'error' => 'Conta Google não conectada.'], 400);
-        }
-        $mime = build_mime((string) setting('sender_name', ''), $from, $to, $subject, $body, $atts, $thread);
-        $res = gmail_submit($mime, $send, $threadId);
+        $attIds = array_map('intval', (array) ($in['attachments'] ?? []));
+        $status = trim((string) ($in['status'] ?? '')) ?: null;
         $tpl = trim((string) ($in['template'] ?? ''));
-        $detail = [
-            'subject' => $subject, 'to' => $to, 'message_id' => $res['id'], 'thread_id' => $res['threadId'],
-            'draft' => !$send, 'template' => $tpl, 'attachments' => array_column($atts, 'filename'),
-        ];
-        if ($send) {
-            $summary = 'E-mail enviado' . ($tpl !== '' ? ' (modelo ' . $tpl . ')' : '') . ' em ' . today_br();
-            $updated = record_lead_action($lead, 'email', $summary, trim((string) ($in['status'] ?? '')) ?: null, $detail);
-        } else {
-            log_activity($lead['tab'], $lead['key'], $lead['row'], 'draft', 'Rascunho criado no Gmail' . ($tpl !== '' ? ' (modelo ' . $tpl . ')' : ''), $detail);
-        }
-        $saved = false;
-        if (!empty($in['save_email']) && !$lead['emails'] && ($cols = tab_roles($lead['tab'])['email'])) {
-            try {
-                $header = tab_headers($lead['tab'])[$cols[0]] ?? null;
-                if ($header !== null) {
-                    update_lead($lead['tab'], (int) $lead['row'], (string) $lead['key'], [$header => implode(', ', $to)]);
-                    $saved = true;
-                }
-            } catch (Throwable $ex) {
-                // o e-mail já saiu; só não gravou o endereço
+        if ($action === 'schedule_email') {
+            $at = strtotime((string) ($in['send_at'] ?? ''));
+            if (!$at || $at < time() - 300) {
+                json_out(['ok' => false, 'error' => 'Escolha uma data e hora no futuro.'], 400);
             }
+            if (outbox_pending_for($lead)) {
+                json_out(['ok' => false, 'error' => 'Este lead já tem um e-mail na fila. Cancele o anterior em Envios se quiser trocar.'], 409);
+            }
+            // lote: cada e-mail sai depois do anterior, com o intervalo de segurança
+            $seq = max(0, (int) ($in['seq'] ?? 0));
+            $at += (int) round($seq * outbox_cfg()['interval'] * (0.75 + mt_rand(0, 50) / 100));
+            outbox_add($lead, $to, $subject, $body, $attIds, $status, $tpl, !empty($in['reply']), 'scheduled', max($at, time()),
+                (string) ($in['batch'] ?? ''), !empty($in['save_email']));
+            log_activity($lead['tab'], $lead['key'], $lead['row'], 'scheduled', 'Agendou e-mail para ' . date('d/m/Y H:i', $at) . ': ' . $subject);
+            json_out(['ok' => true, 'send_at' => date('d/m H:i', $at)]);
         }
-        json_out(['ok' => true, 'sent' => $send, 'saved_email' => $saved]);
+        $send = ($in['mode'] ?? 'draft') === 'send';
+        $res = send_lead_email($lead, $to, $subject, $body, $attIds, $status, $tpl, !empty($in['reply']), $send, !empty($in['save_email']));
+        json_out(['ok' => true, 'sent' => $send, 'saved_email' => $res['saved_email']]);
+    }
+
+    case 'outbox_tick': {
+        session_write_close();
+        set_time_limit(120);
+        $n = outbox_process(1);
+        $due = db()->prepare("SELECT COUNT(*) FROM outbox WHERE state = 'pending' AND send_at <= ?");
+        $due->execute([date('Y-m-d H:i:s')]);
+        json_out(['ok' => true, 'sent' => $n, 'due' => (int) $due->fetchColumn(), 'pending' => outbox_pending_count()]);
     }
 
     case 'delete_lead': {

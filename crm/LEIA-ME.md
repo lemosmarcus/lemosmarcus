@@ -51,7 +51,7 @@ Permissões pedidas: Sheets (ler e editar a planilha), Gmail compose (criar rasc
 
 ## Lembretes no horário (Cron Job)
 
-No cPanel, em **Avançado > Cron Jobs**, adicione uma tarefa com a configuração "A cada 15 minutos" (`*/15 * * * *`) e o comando mostrado em **Configurações > 6. Lembretes de follow-up**, algo como:
+No cPanel, em **Avançado > Cron Jobs**, adicione uma tarefa com a configuração "A cada 15 minutos" (`*/5 * * * *`) e o comando mostrado em **Configurações > 6. Lembretes de follow-up**, algo como:
 
     /usr/local/bin/php -q /home/SEU_USUARIO/public_html/crm/cron.php >/dev/null 2>&1
 

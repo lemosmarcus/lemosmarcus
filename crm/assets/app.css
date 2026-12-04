@@ -310,3 +310,19 @@ body.bare { background: radial-gradient(1200px 600px at 10% -10%, #1d3f73 0%, va
   .mail-grid > .ctx dl { grid-template-columns: 1fr; gap: 2px; }
   .mail-grid > .ctx dt { margin-top: 6px; font-size: .78rem; text-transform: none; }
 }
+
+.sched-row { display: grid; gap: 8px; padding: 10px 12px; background: #f9fafb; border: 1px solid var(--line); border-radius: 9px; }
+.sched-row .dt-row { max-width: 420px; }
+.badge-soft { background: #eef1f6; color: #344054; }
+.when { display: grid; gap: 6px; }
+.when .dt-row { max-width: 420px; }
+.auto-item { display: grid; gap: 6px; }
+.auto-item.skip { opacity: .65; }
+.mail-preview { white-space: pre-wrap; font: inherit; font-size: .86rem; background: #f9fafb; border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; margin: 6px 0 0; overflow-wrap: anywhere; }
+.err-text { color: #b42318; } .warn-text { color: #b54708; } .ok-text { color: #079455; }
+.ob-list { display: grid; gap: 10px; margin-bottom: 18px; }
+.ob-item { display: flex; gap: 12px; justify-content: space-between; align-items: flex-start; }
+.ob-main { min-width: 0; flex: 1; }
+.ob-actions { display: flex; gap: 6px; flex-wrap: wrap; }
+.ob-sent { opacity: .8; } .ob-canceled, .ob-skipped { opacity: .6; }
+@media (max-width: 640px) { .ob-item { flex-direction: column; } }

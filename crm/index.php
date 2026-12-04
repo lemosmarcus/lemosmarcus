@@ -13,7 +13,7 @@ $public = ['login', 'twofa', 'setup'];
 $routes = [
     'setup', 'login', 'twofa', 'twofa_setup', 'logout',
     'board', 'list', 'lead', 'new', 'email', 'whatsapp',
-    'templates', 'users', 'settings', 'account', 'api', 'attachment', 'followups', 'cases',
+    'templates', 'users', 'settings', 'account', 'api', 'attachment', 'followups', 'cases', 'auto', 'outbox',
 ];
 
 if (users_count() === 0 && $page !== 'setup') {
@@ -30,6 +30,7 @@ if (!in_array($page, $public, true)) {
     require_login();
     if ($page !== 'api') {
         maybe_send_due_reminders();
+        maybe_process_outbox();
     }
 }
 

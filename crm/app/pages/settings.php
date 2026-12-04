@@ -88,6 +88,15 @@ if (is_post()) {
             set_setting('gemini_models', '');
             flash('success', 'Chave do Gemini removida.');
             break;
+        case 'outbox':
+            set_setting('outbox_daily_limit', (string) max(1, min(500, (int) ($_POST['daily_limit'] ?? 80))));
+            set_setting('outbox_interval', (string) max(30, min(1800, (int) ($_POST['interval'] ?? 120))));
+            set_setting('outbox_business_hours', !empty($_POST['business']) ? '1' : '0');
+            set_setting('outbox_skip_days', (string) max(0, min(90, (int) ($_POST['skip_days'] ?? 7))));
+            set_setting('outbox_block_status', trim((string) ($_POST['block_status'] ?? '')));
+            set_setting('outbox_optout', trim(str_replace(["\r", "\n"], ' ', (string) ($_POST['optout'] ?? ''))));
+            flash('success', 'Regras de envio salvas.');
+            break;
         case 'reminders_run':
             $n = send_due_reminders();
             flash('success', $n ? "Lembretes enviados: $n." : 'Nenhum lembrete vencido para enviar.');
@@ -278,7 +287,7 @@ layout_start('Configurações', ['active' => 'settings']);
 
 <section class="card">
   <h2>7. Lembretes de follow-up</h2>
-  <p class="small">Os avisos saem por e-mail, pelo Gmail conectado, para o e-mail de quem vai fazer o follow-up. Para saírem no horário certo, crie uma tarefa no <b>cPanel &gt; Cron Jobs</b> (gratuito), com a frequência “a cada 15 minutos” (<code>*/15 * * * *</code>) e este comando:</p>
+  <p class="small">Os avisos saem por e-mail, pelo Gmail conectado, para o e-mail de quem vai fazer o follow-up. Para saírem no horário certo, crie uma tarefa no <b>cPanel &gt; Cron Jobs</b> (gratuito), com a frequência “a cada 5 minutos” (<code>*/5 * * * *</code>) e este comando. Ele também envia os e-mails agendados:</p>
   <p><code class="secret">/usr/local/bin/php -q <?= e(CRM_ROOT) ?>/cron.php &gt;/dev/null 2&gt;&amp;1</code></p>
   <?php $cronAt = (int) setting('reminders_cron_at', '0'); ?>
   <p class="small <?= $cronAt && time() - $cronAt < 3600 ? '' : 'muted' ?>">
@@ -286,6 +295,25 @@ layout_start('Configurações', ['active' => 'settings']);
     <?php else: ?>O Cron Job ainda não rodou. Enquanto isso, os avisos saem quando alguém abre o CRM.<?php endif; ?>
   </p>
   <form method="post" class="inline"><?= csrf_field() ?><button class="btn" name="action" value="reminders_run">Enviar agora os lembretes vencidos</button></form>
+</section>
+
+<section class="card" id="envios">
+  <h2>8. Envios agendados e automáticos</h2>
+  <p class="small">Valem para a fila (e-mails agendados e disparos automáticos). O envio na hora, um a um, não passa por aqui. O mesmo Cron Job acima envia a fila; sem ele, a fila só anda com o CRM aberto.</p>
+  <?php $ob = outbox_cfg(); ?>
+  <form method="post" class="stack">
+    <?= csrf_field() ?><input type="hidden" name="action" value="outbox">
+    <div class="grid2">
+      <label>Limite de e-mails por dia<input type="number" name="daily_limit" min="1" max="500" value="<?= (int) $ob['daily_limit'] ?>"></label>
+      <label>Intervalo entre envios da fila (segundos)<input type="number" name="interval" min="30" max="1800" value="<?= (int) $ob['interval'] ?>"></label>
+      <label>Não repetir para quem recebeu e-mail nos últimos (dias)<input type="number" name="skip_days" min="0" max="90" value="<?= (int) $ob['skip_days'] ?>"></label>
+      <label>Status que nunca recebem automático (separe por vírgula)<input name="block_status" value="<?= e((string) setting('outbox_block_status', 'Não contatar, Descartado, Sem interesse, Perdido')) ?>"></label>
+    </div>
+    <label class="check"><input type="checkbox" name="business" value="1" <?= $ob['business'] ? 'checked' : '' ?>> Automáticos só em horário comercial (seg a sex, 8h às 18h)</label>
+    <label>Frase de descadastro no fim dos automáticos (deixe em branco para não incluir)<input name="optout" value="<?= e($ob['optout']) ?>"></label>
+    <p class="small muted">O Google Workspace permite até 2.000 e-mails por dia, mas para e-mails de prospecção o recomendado é começar baixo (50 a 100 por dia) e ir subindo aos poucos. Volume alto de uma vez, para endereços que nunca falaram com você, é o que mais leva a cair no spam ou a bloqueio da conta. Se o Google acusar limite, a fila pausa sozinha por 1 hora.</p>
+    <div class="row-actions"><button class="btn btn-primary" type="submit">Salvar</button></div>
+  </form>
 </section>
 <?php
 layout_end();
