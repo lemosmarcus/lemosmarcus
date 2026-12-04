@@ -15,9 +15,31 @@ O [Remotion](https://www.remotion.dev) é uma biblioteca para **criar vídeos co
 
 > ⚖️ **Licença do Remotion:** é gratuito para pessoas físicas e empresas com até 3 funcionários. Empresas maiores precisam de uma [licença paga](https://www.remotion.pro). Se for usar pela Embraer ou por outra empresa grande, verifique isso antes.
 
-## Requisitos de hospedagem
+## Instalação no Windows (no seu computador, sem hospedagem)
 
-Esta ferramenta **não roda em hospedagem compartilhada** (cPanel, hospedagem de sites PHP, WordPress). Ela precisa de um servidor onde você possa rodar programas: uma **VPS** (Hostinger VPS, DigitalOcean, Contabo, Hetzner, AWS Lightsail, Oracle Cloud etc.).
+A ferramenta roda no seu próprio PC e abre no navegador. Ninguém de fora consegue acessá-la, e não tem mensalidade: o único custo é a API do Claude, alguns centavos por vídeo.
+
+**Requisitos:** Windows 10 ou 11, 8 GB de RAM (16 GB é melhor), cerca de 5 GB livres e internet na primeira execução.
+
+1. **Baixe o projeto:** [clique aqui para baixar o ZIP](https://github.com/lemosmarcus/lemosmarcus/archive/refs/heads/claude/loving-wright-7fcbi0.zip) e extraia (botão direito → *Extrair tudo…*). Coloque a pasta num lugar fixo, por exemplo `Documentos`.
+2. **Abra a pasta `clip-studio`** e dê dois cliques em **`Iniciar Clip Studio.bat`**.
+   - Se o Windows mostrar "O Windows protegeu o computador", clique em *Mais informações → Executar assim mesmo*.
+   - Se o Node.js não estiver instalado, o atalho instala sozinho. Depois disso, **feche a janela e dê dois cliques no atalho de novo**.
+   - Na primeira vez ele instala os componentes; isso leva alguns minutos.
+3. O navegador abre em `http://localhost:3000`. Vá em **Configurações** e cole sua **chave da API do Claude** (veja abaixo como criar).
+4. Pronto! Crie um projeto enviando um vídeo ou colando um link do YouTube.
+   - No primeiro projeto, a ferramenta baixa sozinha o transcritor (Whisper) e o programa que baixa vídeos do YouTube (yt-dlp).
+   - No primeiro vídeo gerado, ela também baixa um Chrome invisível que o Remotion usa para desenhar os quadros.
+
+**No dia a dia:** dê dois cliques no atalho, use pelo navegador e, quando terminar, feche a janela preta para encerrar. Os projetos ficam salvos na pasta `clip-studio\data`.
+
+**Velocidade num notebook comum:** transcrever 30 minutos de vídeo leva de 10 a 20 min com o modelo `small` (padrão). Gerar um corte de 60 s leva de 3 a 8 min. Se a transcrição errar muitas palavras, troque para `medium` em Configurações, que é mais lento e mais preciso.
+
+**Atualizar para uma versão nova:** baixe o ZIP de novo e copie a sua pasta `data` (projetos, músicas e configurações) para dentro da nova pasta `clip-studio`.
+
+## Instalação num servidor (VPS), para acessar de qualquer lugar
+
+Opcional: só vale a pena se você quiser usar a ferramenta pelo celular ou longe do seu computador. Não roda em hospedagem compartilhada (cPanel, WordPress); precisa de uma VPS.
 
 | | Mínimo | Recomendado |
 |---|---|---|
@@ -26,22 +48,17 @@ Esta ferramenta **não roda em hospedagem compartilhada** (cPanel, hospedagem de
 | Disco | 40 GB | 100 GB ou mais (vídeos ocupam espaço) |
 | Sistema | Ubuntu 22.04/24.04 com Docker | |
 
-Tempo aproximado numa VPS de 4 vCPU: transcrever 1 h de vídeo leva de 20 a 40 min com o modelo `large-v3-turbo` (use `small` se quiser mais rapidez); renderizar um corte de 60 s leva de 3 a 6 min.
+Numa VPS de 4 vCPU, transcrever 1 h de vídeo com o modelo `large-v3-turbo` leva de 20 a 40 min, e renderizar um corte de 60 s leva de 3 a 6 min.
 
-## Instalação (Docker, recomendado)
+### Com Docker
 
 ```bash
-# 1. No servidor, com Docker instalado
 git clone https://github.com/lemosmarcus/lemosmarcus.git
 cd lemosmarcus/clip-studio
-
-# 2. Configure
 cp .env.example .env
 nano .env        # preencha APP_PASSWORD, SESSION_SECRET e ANTHROPIC_API_KEY
-
-# 3. Suba
 docker compose up -d --build
-docker compose logs -f     # na 1ª vez ele compila o whisper.cpp e baixa o modelo (~1,6 GB)
+docker compose logs -f
 ```
 
 A ferramenta fica em `http://127.0.0.1:3000`, acessível **só a partir do próprio servidor**. Para acessar pela internet com HTTPS, coloque um proxy na frente. Com o [Caddy](https://caddyserver.com), que emite o certificado sozinho:
@@ -58,22 +75,24 @@ clips.seudominio.com.br {
 
 Depois aponte o DNS de `clips.seudominio.com.br` para o IP da VPS e defina `PUBLIC_BASE_URL=https://clips.seudominio.com.br` no `.env`.
 
-### Sem Docker
+### Sem Docker (Linux/Mac)
 
-Precisa de Node 22+, ffmpeg, yt-dlp, git, make, cmake e g++ instalados:
+Precisa de Node 22+ e, no Linux, de git, make, cmake e g++ (para compilar o whisper.cpp). O ffmpeg e o yt-dlp a ferramenta baixa sozinha.
 
 ```bash
 npm ci
-cp .env.example .env && nano .env
-npm run setup:whisper   # opcional: prepara a transcrição antes do primeiro uso
-npm start
+npm start        # abre em http://localhost:3000; configure a chave em Configurações
 ```
 
 ## Chave do Claude
 
-Crie a chave em [console.anthropic.com](https://console.anthropic.com) → **API Keys** e coloque em `ANTHROPIC_API_KEY`. O modelo padrão é o `claude-opus-5-5`. Cada análise envia a transcrição inteira: um vídeo de 1 hora (~15 mil palavras) custa em torno de US$ 0,20 a US$ 0,50 por análise. A transcrição (whisper) e a renderização (Remotion) rodam no seu servidor, sem custo por minuto.
+Crie a chave em [console.anthropic.com](https://console.anthropic.com) → **API Keys** e adicione alguns dólares de crédito em **Billing** (US$ 5 rendem de 10 a 25 análises de vídeos de 1 hora; vídeos curtos custam bem menos). Cole a chave na tela **Configurações** ou, no servidor, em `ANTHROPIC_API_KEY` no `.env`. O modelo padrão é o `claude-opus-5-5`. Cada análise envia a transcrição inteira: um vídeo de 1 hora (~15 mil palavras) custa em torno de US$ 0,20 a US$ 0,50 por análise. A transcrição (whisper) e a renderização (Remotion) rodam na sua máquina, sem custo por minuto.
 
 ## Segurança e acesso restrito
+
+**No seu computador (Windows):** a ferramenta só aceita conexões do próprio PC (`127.0.0.1`). Por isso ela não pede senha: ninguém da rede ou da internet consegue abri-la.
+
+**No servidor:**
 
 - Login com uma senha única (`APP_PASSWORD`), sessão em cookie assinado `httpOnly` e bloqueio de 10 minutos após 5 tentativas erradas.
 - A porta 3000 só aceita conexões locais; o acesso externo passa pelo HTTPS do proxy.
@@ -109,6 +128,8 @@ Sem configurar nada, você baixa o MP4 e posta pelo celular. Para publicar diret
 5. Atenção: enquanto o app do Google não passa pela auditoria, os vídeos enviados pela API ficam **privados**. Por isso o padrão é `YOUTUBE_PRIVACY=private`: publique pelo YouTube Studio depois de revisar.
 
 ### Instagram Reels
+> Só funciona na instalação em servidor: o Instagram precisa baixar o vídeo de um endereço público. No computador, baixe o MP4 e poste pelo celular.
+
 1. A conta do Instagram precisa ser **Profissional** (Criador ou Empresa).
 2. Crie um app em [developers.facebook.com](https://developers.facebook.com) com o produto **Instagram** (API com login do Instagram) e a permissão `instagram_business_content_publish`.
 3. Gere um **token de longa duração** e copie o ID da conta. Preencha `INSTAGRAM_USER_ID` e `INSTAGRAM_ACCESS_TOKEN`.
@@ -125,7 +146,9 @@ Sem configurar nada, você baixa o MP4 e posta pelo celular. Para publicar diret
 | Sintoma | Solução |
 |---|---|
 | "Sign in to confirm you're not a bot" ao baixar do YouTube | O YouTube bloqueia IPs de datacenter. Exporte os cookies do seu navegador (extensão "Get cookies.txt LOCALLY"), salve em `data/youtube-cookies.txt` e defina `YTDLP_COOKIES=/app/data/youtube-cookies.txt`. Atualize o yt-dlp com `docker compose build --no-cache`. Se continuar bloqueando, baixe o vídeo no seu computador e envie o arquivo. |
-| Transcrição muito lenta | Use `WHISPER_MODEL=small` ou `medium`, ou uma VPS com mais núcleos. |
+| Transcrição muito lenta | Escolha um modelo menor (`small` ou `base`) em Configurações. |
+| Janela do atalho fecha ou mostra erro na instalação | Verifique a internet e rode de novo. Se persistir, instale o Node.js LTS manualmente em nodejs.org. |
+| "Falha ao preparar o Whisper" | Na primeira vez ele baixa o modelo da internet (de 150 MB a 1,6 GB). Verifique a conexão e clique em *Tentar novamente* no projeto. |
 | Renderização falha por falta de memória | Defina `RENDER_CONCURRENCY=2` e aumente o `shm_size` no `docker-compose.yml`. |
 | Legenda com palavra errada | Edite o arquivo `data/jobs/<id>/transcript.json` ou use um modelo maior do Whisper. |
 

@@ -10,22 +10,44 @@ import {
 } from "@remotion/install-whisper-cpp";
 import { serializeSrt, type Caption } from "@remotion/captions";
 import { config } from "./config";
+import { getWhisperModel } from "./settings";
+
+/** Força baixar de novo o modelo (ex.: depois de trocar nas configurações) */
+export const resetWhisper = () => {
+  ready = null;
+};
 
 let ready: Promise<void> | null = null;
+
+/**
+ * No Windows o @remotion/install-whisper-cpp extrai o zip oficial (pasta Release/),
+ * mas para versões >= 1.7.4 procura o executável em build/bin/. Ajustamos isso aqui.
+ */
+const fixWindowsLayout = () => {
+  if (process.platform !== "win32") return;
+  const release = path.join(config.whisperDir, "Release");
+  const bin = path.join(config.whisperDir, "build", "bin");
+  if (fs.existsSync(path.join(release, "whisper-cli.exe")) && !fs.existsSync(path.join(bin, "whisper-cli.exe"))) {
+    fs.mkdirSync(bin, { recursive: true });
+    for (const f of fs.readdirSync(release)) fs.copyFileSync(path.join(release, f), path.join(bin, f));
+  }
+};
 
 /** Instala o whisper.cpp e baixa o modelo (só na primeira vez). */
 export const ensureWhisper = () => {
   ready ??= (async () => {
     fs.mkdirSync(path.dirname(config.whisperDir), { recursive: true });
+    fixWindowsLayout();
     await installWhisperCpp({ to: config.whisperDir, version: config.whisperVersion, printOutput: true });
+    fixWindowsLayout();
     await downloadWhisperModel({
-      model: config.whisperModel as WhisperModel,
+      model: getWhisperModel() as WhisperModel,
       folder: config.whisperDir,
       printOutput: true,
     });
   })().catch((e) => {
     ready = null;
-    throw new Error(`Falha ao preparar o Whisper (instalação ou download do modelo "${config.whisperModel}"): ${(e as Error).message}`);
+    throw new Error(`Falha ao preparar o Whisper (instalação ou download do modelo "${getWhisperModel()}"): ${(e as Error).message}`);
   });
   return ready;
 };
@@ -37,7 +59,7 @@ export const transcribeWav = async (wavPath: string, language: string, onProgres
     inputPath: wavPath,
     whisperPath: config.whisperDir,
     whisperCppVersion: config.whisperVersion,
-    model: config.whisperModel as WhisperModel,
+    model: getWhisperModel() as WhisperModel,
     modelFolder: config.whisperDir,
     tokenLevelTimestamps: true,
     splitOnWord: true,

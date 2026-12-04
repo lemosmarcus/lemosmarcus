@@ -26,9 +26,13 @@
         <nav>
           <a href="#/">Projetos</a>
           <a href="#/library">Biblioteca de áudio</a>
+          <a href="#/settings">Configurações</a>
           <button id="logout" class="ghost">Sair</button>
         </nav>
       </header>
+      <div id="keyBanner" class="banner hidden">
+        Falta configurar a chave da API do Claude. <a href="#/settings">Abrir Configurações →</a>
+      </div>
       <main id="view"></main>
     </section>
 
@@ -116,6 +120,32 @@
           <h2>Biblioteca</h2>
           <div id="trackList"></div>
         </div>
+      </div>
+    </template>
+
+    <template id="tpl-settings">
+      <div class="grid-2">
+        <form id="settingsForm" class="card">
+          <h2>Configurações</h2>
+          <label>Chave da API do Claude
+            <input type="password" name="anthropicApiKey" placeholder="sk-ant-..." autocomplete="off" />
+          </label>
+          <p class="muted small" id="keyStatus"></p>
+          <p class="muted small">
+            Crie a chave em <a href="https://console.anthropic.com/settings/keys" target="_blank" rel="noopener">console.anthropic.com</a>
+            (menu API Keys) e adicione alguns dólares de crédito em Billing. Cada vídeo de 1 hora custa cerca de US$ 0,20 a 0,50.
+            A chave fica salva só neste computador.
+          </p>
+          <label>Qualidade da transcrição (Whisper)
+            <select name="whisperModel"></select>
+          </label>
+          <p class="muted small">
+            Modelos maiores erram menos, mas são mais lentos e ocupam mais espaço. Em notebooks comuns, “small” ou “medium” são um bom equilíbrio.
+            O modelo é baixado automaticamente na primeira vez.
+          </p>
+          <button class="primary" type="submit">Salvar</button>
+          <p id="settingsMsg" class="muted"></p>
+        </form>
       </div>
     </template>
 

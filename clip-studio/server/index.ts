@@ -5,12 +5,14 @@ import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { z } from "zod";
-import { config, DATA_DIR, INTERNAL_KEY, LIBRARY_DIR, ROOT } from "./config";
-import { isYoutubeUrl } from "./media";
+import { spawn } from "node:child_process";
+import { config, DATA_DIR, INTERNAL_KEY, isLoopbackHost, LIBRARY_DIR, localMode, ROOT } from "./config";
+import { apiKeyFromEnv, getApiKey, getWhisperModel, saveSettings, WHISPER_MODELS } from "./settings";
+import { ensureYtDlp, isYoutubeUrl } from "./media";
 import { enqueueAnalyze, enqueueProcessing, enqueueRender } from "./pipeline";
 import { warmupRenderer } from "./render";
 import { platformStatus, publish, type Platform } from "./social";
-import { captionsToLines, ensureWhisper } from "./transcribe";
+import { captionsToLines, ensureWhisper, resetWhisper } from "./transcribe";
 import {
   defaultSettings,
   deleteJob,
@@ -27,8 +29,8 @@ import {
   type Job,
 } from "./store";
 
-if (!config.appPassword) {
-  console.error("Defina APP_PASSWORD no arquivo .env antes de iniciar.");
+if (!config.appPassword && !isLoopbackHost) {
+  console.error("Para aceitar acessos de outros computadores (HOST diferente de 127.0.0.1), defina APP_PASSWORD no .env.");
   process.exit(1);
 }
 
@@ -84,7 +86,7 @@ app.post("/api/logout", (_req, res) => {
 });
 
 const requireAuth = (req: Request, res: Response, next: NextFunction) =>
-  validSession(req.cookies?.[COOKIE]) ? next() : res.status(401).json({ error: "Não autenticado" });
+  localMode || validSession(req.cookies?.[COOKIE]) ? next() : res.status(401).json({ error: "Não autenticado" });
 
 // ---------------- Arquivos internos (só para o renderizador local) ----------------
 
@@ -111,7 +113,32 @@ app.get("/share/:token.mp4", (req, res) => {
 const api = express.Router();
 api.use(requireAuth);
 
-api.get("/me", (_req, res) => res.json({ ok: true, platforms: platformStatus(), model: config.claudeModel }));
+api.get("/me", (_req, res) =>
+  res.json({
+    ok: true,
+    localMode,
+    platforms: platformStatus(),
+    model: config.claudeModel,
+    hasApiKey: !!getApiKey(),
+    apiKeyFromEnv: apiKeyFromEnv(),
+    whisperModel: getWhisperModel(),
+    whisperModels: WHISPER_MODELS,
+  }),
+);
+
+api.post("/settings", (req, res) => {
+  const key = typeof req.body?.anthropicApiKey === "string" ? req.body.anthropicApiKey.trim() : undefined;
+  const model = req.body?.whisperModel;
+  if (key !== undefined && key && !/^sk-ant-[\w-]{20,}$/.test(key)) return res.status(400).json({ error: "Essa não parece uma chave válida (começa com sk-ant-)." });
+  if (model !== undefined && !WHISPER_MODELS.includes(model)) return res.status(400).json({ error: "Modelo inválido" });
+  const modelChanged = model && model !== getWhisperModel();
+  saveSettings({ ...(key ? { anthropicApiKey: key } : {}), ...(model ? { whisperModel: model } : {}) });
+  if (modelChanged) {
+    resetWhisper();
+    ensureWhisper().catch((e) => console.error("[whisper]", e.message));
+  }
+  res.json({ ok: true });
+});
 
 const uploadDir = path.join(DATA_DIR, "uploads");
 fs.mkdirSync(uploadDir, { recursive: true });
@@ -443,11 +470,18 @@ for (const job of listJobs()) {
     );
 }
 
-app.listen(config.port, () => {
-  console.log(`Clip Studio rodando em http://localhost:${config.port}`);
+app.listen(config.port, config.host, () => {
+  const url = `http://localhost:${config.port}`;
+  console.log(`\n  Clip Studio rodando em ${url}\n  (deixe esta janela aberta enquanto usa; feche-a para encerrar)\n`);
+  if (process.env.OPEN_BROWSER === "1") {
+    const [cmd, args] =
+      process.platform === "win32" ? ["cmd", ["/c", "start", "", url]] : process.platform === "darwin" ? ["open", [url]] : ["xdg-open", [url]];
+    spawn(cmd, args as string[], { stdio: "ignore", detached: true }).on("error", () => {}).unref();
+  }
+  ensureYtDlp().catch((e) => console.error("[yt-dlp]", e.message));
   warmupRenderer().catch((e) => console.error("[remotion] falha ao empacotar:", e));
   // instala o whisper.cpp e baixa o modelo em segundo plano (só demora na 1ª vez)
   ensureWhisper()
-    .then(() => console.log(`[whisper] pronto (modelo ${config.whisperModel})`))
+    .then(() => console.log(`[whisper] pronto (modelo ${getWhisperModel()})`))
     .catch((e) => console.error("[whisper]", e.message));
 });

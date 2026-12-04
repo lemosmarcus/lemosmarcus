@@ -98,7 +98,13 @@ async function boot() {
   }
   $("#login").classList.add("hidden");
   $("#app").classList.remove("hidden");
+  $("#logout").classList.toggle("hidden", !!me.localMode);
+  updateKeyBanner();
   route();
+}
+
+function updateKeyBanner() {
+  $("#keyBanner").classList.toggle("hidden", !!me?.hasApiKey || location.hash === "#/settings");
 }
 
 // ---------------- Rotas ----------------
@@ -109,7 +115,9 @@ function route() {
   const hash = location.hash.slice(1) || "/";
   const m = hash.match(/^\/job\/([a-z0-9]+)/);
   if (m) return renderJob(m[1]);
+  updateKeyBanner();
   if (hash === "/library") return renderLibrary();
+  if (hash === "/settings") return renderSettings();
   renderHome();
 }
 
@@ -210,6 +218,38 @@ async function renderLibrary() {
     const tracks = await api("/library", { method: "POST", body: new FormData(e.target) });
     e.target.reset();
     draw(tracks);
+  });
+}
+
+// ---------------- Configurações ----------------
+
+async function renderSettings() {
+  me = await api("/me");
+  $("#view").replaceChildren($("#tpl-settings").content.cloneNode(true));
+  const form = $("#settingsForm");
+  form.whisperModel.innerHTML = me.whisperModels
+    .map((m) => `<option value="${m}" ${m === me.whisperModel ? "selected" : ""}>${m}</option>`)
+    .join("");
+  $("#keyStatus").textContent = me.apiKeyFromEnv
+    ? "✅ Chave definida no arquivo .env."
+    : me.hasApiKey
+      ? "✅ Chave já configurada. Para trocar, cole uma nova."
+      : "⚠️ Nenhuma chave configurada ainda.";
+  form.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    $("#settingsMsg").textContent = "";
+    try {
+      await api("/settings", {
+        method: "POST",
+        body: { anthropicApiKey: form.anthropicApiKey.value, whisperModel: form.whisperModel.value },
+      });
+      form.anthropicApiKey.value = "";
+      me = await api("/me");
+      $("#settingsMsg").textContent = "Salvo! ✅";
+      $("#keyStatus").textContent = me.hasApiKey ? "✅ Chave configurada." : "⚠️ Nenhuma chave configurada ainda.";
+    } catch (err) {
+      $("#settingsMsg").textContent = err.message;
+    }
   });
 }
 

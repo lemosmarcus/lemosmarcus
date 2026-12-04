@@ -1,6 +1,7 @@
 import path from "node:path";
 import crypto from "node:crypto";
 import fs from "node:fs";
+import { createRequire } from "node:module";
 
 const env = (k: string, fallback = "") => process.env[k]?.trim() || fallback;
 
@@ -11,8 +12,23 @@ export const LIBRARY_DIR = path.join(DATA_DIR, "library");
 fs.mkdirSync(JOBS_DIR, { recursive: true });
 fs.mkdirSync(LIBRARY_DIR, { recursive: true });
 
+const require = createRequire(import.meta.url);
+/** ffmpeg embutido (pacote ffmpeg-static) – assim não é preciso instalar nada no Windows */
+const bundledFfmpeg = (() => {
+  try {
+    return require("ffmpeg-static") as string;
+  } catch {
+    return "ffmpeg";
+  }
+})();
+
+export const BIN_DIR = path.join(DATA_DIR, "bin");
+const isWin = process.platform === "win32";
+
 export const config = {
   port: Number(env("PORT", "3000")),
+  /** 127.0.0.1 = só este computador acessa. No Docker/VPS use 0.0.0.0 + APP_PASSWORD */
+  host: env("HOST", "127.0.0.1"),
   /** URL pública (https://clips.seudominio.com) – necessária para publicar no Instagram */
   publicBaseUrl: env("PUBLIC_BASE_URL").replace(/\/$/, ""),
 
@@ -24,14 +40,16 @@ export const config = {
 
   whisperDir: path.resolve(env("WHISPER_DIR", path.join(DATA_DIR, "whisper"))),
   whisperVersion: env("WHISPER_CPP_VERSION", "1.7.6"),
-  whisperModel: env("WHISPER_MODEL", "large-v3-turbo"),
+  /** "small" é rápido em notebooks; troque em Configurações ou no .env */
+  whisperModel: env("WHISPER_MODEL", "small"),
 
-  ytDlpPath: env("YTDLP_PATH", "yt-dlp"),
+  /** vazio = a ferramenta baixa o yt-dlp sozinha para data/bin */
+  ytDlpPath: env("YTDLP_PATH") || path.join(BIN_DIR, isWin ? "yt-dlp.exe" : "yt-dlp"),
+  ytDlpManaged: !env("YTDLP_PATH"),
   ytDlpCookies: env("YTDLP_COOKIES"),
   /** yt-dlp precisa de um runtime JS para o YouTube; o Node já está instalado */
   ytDlpExtraArgs: env("YTDLP_EXTRA_ARGS", "--js-runtimes node").split(/\s+/).filter(Boolean),
-  ffmpegPath: env("FFMPEG_PATH", "ffmpeg"),
-  ffprobePath: env("FFPROBE_PATH", "ffprobe"),
+  ffmpegPath: env("FFMPEG_PATH") || bundledFfmpeg,
 
   /** Opcional: caminho de um Chrome/Chromium já instalado (senão o Remotion baixa o dele) */
   browserExecutable: env("BROWSER_EXECUTABLE") || null,
@@ -59,6 +77,10 @@ export const config = {
 
 /** Chave aleatória usada só pelo renderizador local para ler os vídeos */
 export const INTERNAL_KEY = crypto.randomBytes(24).toString("hex");
+
+/** Modo local: sem senha, acessível só deste computador */
+export const isLoopbackHost = ["127.0.0.1", "localhost", "::1"].includes(config.host);
+export const localMode = !config.appPassword && isLoopbackHost;
 
 export const internalUrl = (relPath: string) =>
   `http://127.0.0.1:${config.port}/internal/${INTERNAL_KEY}/${relPath.split(path.sep).map(encodeURIComponent).join("/")}`;

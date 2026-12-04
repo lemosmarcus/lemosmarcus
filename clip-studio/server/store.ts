@@ -77,8 +77,15 @@ export const saveJob = (job: Job) => {
   const dir = jobDir(job.id);
   fs.mkdirSync(dir, { recursive: true });
   const tmp = path.join(dir, "job.json.tmp");
-  fs.writeFileSync(tmp, JSON.stringify(job, null, 2));
-  fs.renameSync(tmp, path.join(dir, "job.json"));
+  const data = JSON.stringify(job, null, 2);
+  fs.writeFileSync(tmp, data);
+  try {
+    fs.renameSync(tmp, path.join(dir, "job.json"));
+  } catch {
+    // Windows: o antivírus pode travar o arquivo por um instante
+    fs.writeFileSync(path.join(dir, "job.json"), data);
+    fs.rmSync(tmp, { force: true });
+  }
 };
 
 export const loadJob = (id: string): Job | null => {

@@ -69,7 +69,8 @@ export const renderClip = async (job: Job, clip: Clip, onProgress: (p: number) =
   });
   const outDir = path.join(jobDir(job.id), "renders");
   fs.mkdirSync(outDir, { recursive: true });
-  const file = `${clip.id}.mp4`;
+  // nome novo a cada render: no Windows não dá para sobrescrever um vídeo aberto na prévia
+  const file = `${clip.id}-${Date.now()}.mp4`;
   const tmp = path.join(outDir, `${clip.id}.tmp.mp4`);
   await renderMedia({
     composition,
@@ -85,5 +86,13 @@ export const renderClip = async (job: Job, clip: Clip, onProgress: (p: number) =
     onProgress: ({ progress }) => onProgress(progress),
   });
   fs.renameSync(tmp, path.join(outDir, file));
+  // apaga versões anteriores deste corte (se alguma estiver aberta, fica para a próxima)
+  for (const f of fs.readdirSync(outDir)) {
+    if (f.startsWith(`${clip.id}-`) && f !== file) {
+      try {
+        fs.rmSync(path.join(outDir, f), { force: true });
+      } catch {}
+    }
+  }
   return path.join("renders", file);
 };

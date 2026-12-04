@@ -2,11 +2,17 @@ import Anthropic from "@anthropic-ai/sdk";
 import { z } from "zod";
 import type { Caption } from "@remotion/captions";
 import { config } from "./config";
+import { getApiKey } from "./settings";
 import { captionsToLines, type Line } from "./transcribe";
 import { defaultSettings, listTracks, newId, type Clip, type JobOptions } from "./store";
 import type { TransitionType } from "../src/remotion/types";
 
-const client = new Anthropic(); // lê ANTHROPIC_API_KEY do ambiente
+// A chave vem do .env (ANTHROPIC_API_KEY) ou da tela de Configurações
+const getClient = () => {
+  const apiKey = getApiKey();
+  if (!apiKey) throw new Error("Configure a chave da API do Claude em Configurações antes de analisar.");
+  return new Anthropic({ apiKey });
+};
 
 const TRANSITIONS = ["cut", "fade", "slide", "wipe", "flip", "clock-wipe"] as const;
 
@@ -119,7 +125,7 @@ ${o.instructions ? `- Instruções do usuário: ${o.instructions}` : ""}
 ${transcript}
 </transcricao>`;
 
-  const stream = client.beta.messages.stream({
+  const stream = getClient().beta.messages.stream({
     model: config.claudeModel,
     max_tokens: 32000,
     betas: ["server-side-fallback-2026-07-01"],

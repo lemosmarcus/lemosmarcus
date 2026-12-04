@@ -37,6 +37,7 @@ export const isYoutubeUrl = (u: string) => {
 
 /** Baixa um vídeo do YouTube com yt-dlp (até 1080p, mp4). */
 export const downloadYoutube = async (url: string, dir: string, onProgress: (p: number) => void) => {
+  await ensureYtDlp();
   const out = path.join(dir, "download.%(ext)s");
   const args = [
     "-f",
@@ -67,17 +68,36 @@ export const downloadYoutube = async (url: string, dir: string, onProgress: (p: 
   return { file: path.join(dir, file), title };
 };
 
+/** Duração do vídeo lida da saída do ffmpeg (dispensa o ffprobe) */
 export const probeDurationMs = async (file: string) => {
-  const { stdout } = await run(config.ffprobePath, [
-    "-v",
-    "error",
-    "-show_entries",
-    "format=duration",
-    "-of",
-    "default=noprint_wrappers=1:nokey=1",
-    file,
-  ]);
-  return Math.round(parseFloat(stdout.trim()) * 1000);
+  const res = await run(config.ffmpegPath, ["-hide_banner", "-i", file]).catch((e: Error) => ({ stderr: e.message }));
+  const m = res.stderr.match(/Duration:\s*(\d+):(\d+):([\d.]+)/);
+  if (!m) throw new Error("Não foi possível ler a duração do vídeo (o arquivo é um vídeo válido?)");
+  return Math.round((Number(m[1]) * 3600 + Number(m[2]) * 60 + Number(m[3])) * 1000);
+};
+
+/** Baixa o yt-dlp (executável único) na primeira vez e tenta atualizá-lo a cada início */
+let ytReady: Promise<void> | null = null;
+export const ensureYtDlp = () => {
+  if (!config.ytDlpManaged) return Promise.resolve();
+  ytReady ??= (async () => {
+    if (!fs.existsSync(config.ytDlpPath)) {
+      const asset =
+        process.platform === "win32" ? "yt-dlp.exe" : process.platform === "darwin" ? "yt-dlp_macos" : "yt-dlp_linux";
+      const res = await fetch(`https://github.com/yt-dlp/yt-dlp/releases/latest/download/${asset}`);
+      if (!res.ok) throw new Error(`Falha ao baixar o yt-dlp: HTTP ${res.status}`);
+      fs.mkdirSync(path.dirname(config.ytDlpPath), { recursive: true });
+      fs.writeFileSync(config.ytDlpPath, Buffer.from(await res.arrayBuffer()), { mode: 0o755 });
+      console.log("[yt-dlp] instalado");
+    } else {
+      // o YouTube muda com frequência; manter o yt-dlp atualizado evita erros de download
+      await run(config.ytDlpPath, ["-U"]).catch((e) => console.warn("[yt-dlp] não foi possível atualizar:", e.message));
+    }
+  })().catch((e) => {
+    ytReady = null;
+    throw e;
+  });
+  return ytReady;
 };
 
 /**
