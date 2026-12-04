@@ -1,0 +1,212 @@
+/* Área de Apresentações — complementa o /site.css do www.marcuslemos.com */
+.ml.ap{min-height:100vh;display:flex;flex-direction:column}
+.ml.ap main{flex:1}
+.ml.ap nav .w{min-height:68px}
+.ml.ap nav strong a{text-decoration:none}
+.ml.ap .nav-dir{display:flex;align-items:center;gap:24px;font-size:15px}
+.ml.ap .nav-dir a:not(.btn){text-decoration:none}
+.ml.ap .nav-dir a:not(.btn):hover,.ml.ap .nav-dir a[aria-current]{color:var(--ambar)}
+.ml.ap .nav-dir .btn{padding:9px 18px;font-size:15px}
+.ml.ap .sair{font-weight:600}
+.ml.ap .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.ml.ap .sobretitulo{font-weight:700;color:var(--ambar);font-size:15px;letter-spacing:.06em;text-transform:uppercase;margin-bottom:18px}
+.ml.ap .lead{font-size:clamp(18px,1.7cqw,22px);margin-top:24px;max-width:46ch}
+.ml.ap .gelo{background:var(--gelo)}
+.ml.ap footer{padding:40px 0}
+.ml.ap footer .legal{border-top:0;padding-top:0}
+.ml.ap footer .legal a{color:var(--branco)}
+
+/* ---------- Botões e campos ---------- */
+.ml.ap button.btn{font:700 16px/1.3 'Montserrat',sans-serif;cursor:pointer}
+.ml.ap .btn.perigo{background:#a43300;border-color:#a43300;color:var(--branco)}
+.ml.ap .btn.perigo:hover{background:var(--preto);border-color:var(--preto)}
+.ml.ap .link,.ml.ap .link-nav{background:none;border:0;padding:0;font:inherit;font-weight:600;color:inherit;text-decoration:underline;text-underline-offset:3px;cursor:pointer}
+.ml.ap .link-nav{text-decoration:none;font-size:15px}
+.ml.ap .link-nav:hover{color:var(--ambar)}
+.ml.ap .link.perigo{color:#a43300}
+.ml.ap form.inline{display:inline}
+.ml.ap .form label,.ml.ap .painel-form label,.ml.ap .reativar label{display:block;font-weight:600;font-size:15px;margin:18px 0 6px}
+.ml.ap .campo{display:block;width:100%;font:inherit;font-size:17px;color:var(--preto);background:var(--branco);border:2px solid #cfcfcf;border-radius:0;padding:13px 14px;transition:border-color .15s}
+.ml.ap .campo:focus{outline:0;border-color:var(--preto);box-shadow:0 0 0 3px var(--ambar)}
+.ml.ap textarea.campo{resize:vertical;min-height:90px}
+.ml.ap select.campo{appearance:auto}
+.ml.ap .campo.codigo{font:400 44px/1 var(--titulo);letter-spacing:.4em;text-align:center;padding:16px 10px 12px}
+.ml.ap .form .btn{width:100%;margin-top:26px}
+.ml.ap .senha-wrap{position:relative}
+.ml.ap .senha-wrap .campo{padding-right:96px}
+.ml.ap .ver-senha{position:absolute;right:6px;top:50%;transform:translateY(-50%);background:var(--gelo);border:0;font:600 13px/1 'Montserrat',sans-serif;padding:10px 12px;cursor:pointer}
+.ml.ap .ver-senha:hover{background:var(--ambar)}
+.ml.ap .opc{font-weight:400;color:var(--cinza);font-size:14px}
+.ml.ap .aviso-box{padding:14px 16px;font-size:15px;line-height:1.5;margin:0 0 18px;border-left:6px solid}
+.ml.ap .aviso-box.erro{background:#fdece6;border-color:#a43300;color:#5c1d00}
+.ml.ap .aviso-box.ok{background:#e8f5ec;border-color:#116b32;color:#0b4320}
+.ml.ap .aviso-box a{font-weight:700}
+
+/* ---------- Entrada (login) ---------- */
+.ml.ap .entrada-sec{flex:1;padding:clamp(56px,7cqw,112px) 0;background:var(--preto) radial-gradient(ellipse at 85% 10%,#135fb533,transparent 60%)}
+.ml.ap .entrada-grade{display:grid;grid-template-columns:1.1fr minmax(320px,460px);gap:clamp(36px,6cqw,96px);align-items:center}
+.ml.ap .cartao{background:var(--branco);color:var(--preto);padding:clamp(28px,3.5cqw,44px);border-top:6px solid var(--ambar);box-shadow:0 30px 80px #0006}
+.ml.ap .cartao h2{font-size:clamp(38px,3.6cqw,50px);margin-bottom:14px}
+.ml.ap .cartao .passo{font-size:16px;margin-bottom:6px}
+.ml.ap .cartao .dica{font-size:14px;color:var(--cinza);margin-top:18px}
+.ml.ap .links-form{display:flex;justify-content:space-between;gap:16px;margin-top:18px;font-size:15px}
+.ml.ap .links-form a{font-weight:600;text-underline-offset:3px}
+.ml.ap .expirou{text-align:left}
+.ml.ap .expirou .selo{display:flex;width:56px;height:56px;align-items:center;justify-content:center;background:var(--ambar);font:400 40px/1 var(--titulo);margin-bottom:22px}
+.ml.ap .expirou p{font-size:18px;line-height:1.55}
+.ml.ap .expirou a{font-weight:700}
+
+/* ---------- Área do cliente ---------- */
+.ml.ap .faixa-previa{background:var(--ambar);font-weight:700;font-size:15px;padding:10px 0}
+.ml.ap .evento{padding:clamp(48px,6cqw,96px) 0 0;background:var(--preto) radial-gradient(ellipse at 90% 0%,#135fb540,transparent 55%)}
+.ml.ap .evento-grade{display:grid;grid-template-columns:minmax(220px,340px) 1fr;gap:clamp(28px,5cqw,72px);align-items:center}
+.ml.ap .logo-cliente{background:var(--branco);aspect-ratio:3/2;display:flex;align-items:center;justify-content:center;padding:clamp(20px,3cqw,36px);box-shadow:0 20px 60px #0008}
+.ml.ap .logo-cliente img{width:100%;height:100%;object-fit:contain}
+.ml.ap .logo-texto{font:400 clamp(34px,4cqw,54px)/1 var(--titulo);color:var(--preto);text-align:center}
+.ml.ap .evento h1{font-size:clamp(52px,7.4cqw,112px)}
+.ml.ap .quando{display:flex;flex-wrap:wrap;gap:6px 28px;margin-top:22px;font-weight:700;font-size:clamp(17px,1.6cqw,21px)}
+.ml.ap .quando span{display:flex;align-items:center;gap:10px}
+.ml.ap .quando span::before{content:'';width:12px;height:12px;background:var(--ambar);flex:none}
+.ml.ap .tema{margin-top:clamp(44px,5cqw,72px);background:var(--ceu);padding:clamp(28px,4cqw,52px) clamp(24px,4cqw,56px);position:relative;top:clamp(36px,4cqw,56px);z-index:1}
+.ml.ap .tema .tipo{display:inline-block;background:var(--ambar);color:var(--preto);font-weight:700;font-size:14px;letter-spacing:.06em;text-transform:uppercase;padding:6px 12px;margin-bottom:18px}
+.ml.ap .tema h2{font-size:clamp(40px,5cqw,72px);margin-bottom:8px;max-width:20ch}
+.ml.ap .tema .sub{font-size:clamp(18px,1.8cqw,24px);font-weight:600}
+.ml.ap .tema .com{margin-top:16px;font-size:15px;opacity:.85}
+.ml.ap .arquivos-sec{padding-top:clamp(84px,10cqw,140px)}
+.ml.ap .arquivos-topo{display:flex;flex-wrap:wrap;align-items:end;justify-content:space-between;gap:16px 32px;margin-bottom:28px}
+.ml.ap .arquivos-topo h2{margin:0}
+.ml.ap .recado{border-left:6px solid var(--ambar);background:var(--gelo);padding:22px 26px;margin-bottom:32px;font-size:17px}
+.ml.ap .recado p{max-width:70ch}
+.ml.ap .recado .assina{margin-top:10px;font:400 26px/1 var(--titulo)}
+.ml.ap .vazio{font-size:19px;padding:32px;background:var(--gelo)}
+.ml.ap ul.arquivos{list-style:none;border-top:2px solid var(--preto)}
+.ml.ap .arquivos li{display:grid;grid-template-columns:72px 1fr auto;align-items:center;gap:22px;padding:20px 0;border-bottom:1px solid #d9d9d9}
+.ml.ap .ext{display:flex;align-items:center;justify-content:center;width:72px;height:72px;background:var(--preto);color:var(--branco);font:400 24px/1 var(--titulo);letter-spacing:.03em;overflow:hidden}
+.ml.ap .ext.ext-apres{background:var(--ambar);color:var(--preto)}
+.ml.ap .ext.ext-pdf{background:var(--ceu)}
+.ml.ap .arq-info{display:flex;flex-direction:column;min-width:0}
+.ml.ap .arq-info b{font-size:18px;overflow-wrap:anywhere}
+.ml.ap .arq-info>span{font-size:14px;color:var(--cinza)}
+.ml.ap .arquivos .btn{padding:13px 26px}
+.ml.ap .arquivos .btn:hover{background:var(--preto);border-color:var(--preto);color:var(--branco)}
+.ml.ap .validade{padding:40px 0}
+.ml.ap .validade-grade{display:grid;grid-template-columns:1fr 1fr;gap:20px 48px;font-size:15px}
+.ml.ap .validade a{font-weight:700}
+
+/* ---------- Painel do administrador ---------- */
+.ml.admin .adm-topo{padding:44px 0 8px}
+.ml.admin .adm-cab{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:16px;margin-bottom:12px}
+.ml.admin .adm-cab h1{font-size:clamp(48px,6cqw,80px)}
+.ml.admin .voltar{margin-bottom:12px;font-weight:600;font-size:15px}
+.ml.admin .voltar a{text-decoration:none}
+.ml.admin .lead-adm,.ml.admin .link-publico{color:var(--cinza);margin-bottom:20px;font-size:15px}
+.ml.admin .link-publico b{color:var(--preto)}
+.ml.admin section.adm-lista,.ml.admin section.adm-bloco{padding:32px 0 48px}
+.ml.admin .adm-bloco h2{font-size:clamp(38px,4cqw,56px);margin-bottom:22px}
+.ml.admin .adm-duas{display:grid;grid-template-columns:1.3fr 1fr;gap:48px;align-items:start}
+.ml.admin .vazio-adm{background:var(--gelo);padding:48px}
+.ml.admin ul.areas{list-style:none;display:grid;gap:10px}
+.ml.admin .areas a{display:grid;grid-template-columns:64px 1fr 150px 230px;gap:22px;align-items:center;padding:16px 20px;background:var(--branco);border:2px solid var(--gelo);text-decoration:none;transition:border-color .15s}
+.ml.admin .areas a:hover{border-color:var(--preto)}
+.ml.admin .areas li.expirado a,.ml.admin .areas li.desativado a{background:#fafafa;opacity:.78}
+.ml.admin .mini-logo{width:64px;height:64px;background:var(--gelo);display:flex;align-items:center;justify-content:center;padding:6px;font:400 26px/1 var(--titulo);text-transform:uppercase}
+.ml.admin .mini-logo img{object-fit:contain}
+.ml.admin .a-info{display:flex;flex-direction:column;min-width:0}
+.ml.admin .a-cli{font-size:13px;font-weight:700;text-transform:uppercase;letter-spacing:.05em;color:var(--cinza)}
+.ml.admin .a-info b{font:400 30px/1.05 var(--titulo)}
+.ml.admin .a-pal{font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ml.admin .a-data{display:flex;flex-direction:column;align-items:flex-start;gap:6px}
+.ml.admin .a-data b{font:400 28px/1 var(--titulo)}
+.ml.admin .a-num{font-size:14px}
+.ml.admin .a-num span{color:var(--cinza);font-size:13px}
+.ml.ap .chip{display:inline-block;font-size:13px;font-weight:700;padding:4px 10px;white-space:nowrap}
+.ml.ap .chip.ativo{background:#d8f0df;color:#0b4320}
+.ml.ap .chip.expirado{background:var(--ambar);color:var(--preto)}
+.ml.ap .chip.desativado{background:#e4e4e4;color:#333}
+.ml.admin .adm-status{display:grid;grid-template-columns:1fr 1.2fr;gap:24px;align-items:stretch}
+.ml.admin .status-box{background:var(--preto);color:var(--branco);padding:28px;display:flex;flex-direction:column;gap:14px;align-items:flex-start}
+.ml.admin .status-box p{font-size:16px}
+.ml.admin .status-box .link.perigo{color:#ff9a76}
+.ml.admin .reativar{display:flex;flex-wrap:wrap;align-items:end;gap:10px;width:100%}
+.ml.admin .reativar label{width:100%;margin:6px 0 0}
+.ml.admin .reativar .campo{flex:1 1 170px;width:auto}
+.ml.admin .convite{background:var(--gelo);padding:28px}
+.ml.admin .convite h2{font-size:36px;margin-bottom:14px}
+.ml.admin .convite pre{white-space:pre-wrap;font:15px/1.6 'Montserrat',sans-serif;background:var(--branco);padding:18px;max-height:300px;overflow:auto}
+.ml.admin .convite .row{margin-top:16px}
+.ml.admin ul.arq-adm{list-style:none;border-top:2px solid var(--preto);margin-bottom:28px}
+.ml.admin .arq-adm li{display:grid;grid-template-columns:56px 1fr auto;gap:18px;align-items:center;padding:14px 0;border-bottom:1px solid #ccc}
+.ml.admin .arq-adm .ext{width:56px;height:56px;font-size:19px}
+.ml.admin .renomear{display:flex;gap:12px;align-items:center}
+.ml.admin .campo-nome{flex:1;font:600 16px/1.3 'Montserrat',sans-serif;border:0;border-bottom:2px solid transparent;background:transparent;padding:4px 0;min-width:0}
+.ml.admin .campo-nome:hover,.ml.admin .campo-nome:focus{border-bottom-color:var(--preto);outline:0}
+.ml.admin .renomear .link{font-size:13px;opacity:0}
+.ml.admin .renomear:focus-within .link{opacity:1}
+.ml.admin .acoes{display:flex;align-items:center;gap:14px;font-size:14px}
+.ml.admin .seta-ord{width:32px;height:32px;border:1px solid #999;background:var(--branco);cursor:pointer;font-size:15px}
+.ml.admin .seta-ord:disabled{opacity:.3;cursor:default}
+.ml.admin .upload{display:grid;gap:14px;max-width:760px}
+.ml.admin .soltar{position:relative;display:block;border:2px dashed #888;background:var(--branco);padding:32px;text-align:center;cursor:pointer;font-size:15px}
+.ml.admin .soltar:hover,.ml.admin .soltar.sobre{border-color:var(--preto);background:#fff8e6}
+.ml.admin .soltar input{position:absolute;inset:0;opacity:0;cursor:pointer;width:100%}
+.ml.admin .soltar b{font-size:17px}
+.ml.admin .progresso{height:10px;background:#ddd}
+.ml.admin .progresso span{display:block;height:100%;width:0;background:var(--ambar);transition:width .2s}
+.ml.admin .upload .btn{justify-self:start}
+.ml.admin .grade-form{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));gap:20px 40px;align-items:start}
+.ml.admin .grade-form>.row{grid-column:1/-1;margin-top:8px}
+.ml.admin fieldset{margin:0;border-top:3px solid var(--preto);padding-top:8px}
+.ml.admin legend{font-size:32px;padding-right:12px}
+.ml.admin .duas{display:grid;grid-template-columns:1fr 1fr;gap:0 16px}
+.ml.admin .check{display:flex;align-items:end}
+.ml.admin .check label{display:flex;align-items:center;gap:10px;padding:14px 0;margin:0}
+.ml.admin .check input{width:22px;height:22px;accent-color:var(--preto)}
+.ml.admin .variacao{margin-top:18px;border:0;padding:0}
+.ml.admin .variacao summary{font:600 15px/1.4 'Montserrat',sans-serif;display:list-item;list-style:disclosure-closed;cursor:pointer;text-decoration:underline;text-underline-offset:3px}
+.ml.admin .variacao[open] summary{list-style:disclosure-open}
+.ml.admin .variacao summary::after{content:none}
+.ml.admin .logo-atual{display:flex;align-items:center;gap:16px;margin-bottom:10px}
+.ml.admin .logo-atual img{width:120px;height:72px;object-fit:contain;background:var(--gelo);padding:8px}
+.ml.admin .painel-form h2{font-size:40px;margin-bottom:6px}
+.ml.admin #form.painel-form{background:var(--gelo);padding:28px}
+.ml.admin ul.catalogo{list-style:none;border-top:2px solid var(--preto)}
+.ml.admin .catalogo li{display:grid;grid-template-columns:1fr auto;gap:4px 20px;padding:18px 0;border-bottom:1px solid #ccc}
+.ml.admin .catalogo .tipo-chip{grid-column:1/-1;justify-self:start;font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.06em;background:var(--ambar);padding:3px 8px}
+.ml.admin .catalogo b{font:400 30px/1.05 var(--titulo)}
+.ml.admin .catalogo .sub{grid-column:1;font-size:15px}
+.ml.admin .catalogo .uso{grid-column:1;font-size:13px;color:var(--cinza)}
+.ml.admin .catalogo .acoes{grid-column:2;grid-row:2/span 3}
+.ml.admin ul.acessos{list-style:none;font-size:15px}
+.ml.admin .acessos li{padding:8px 0;border-bottom:1px solid #ddd}
+.ml.admin .acessos span{color:var(--cinza);font-size:13px;margin-left:8px}
+.ml.admin .excluir{border:2px solid #a43300;padding:24px}
+.ml.admin .excluir h2{font-size:34px;margin-bottom:10px;color:#a43300}
+.ml.admin .excluir p{font-size:15px;margin-bottom:12px}
+.ml.admin .excluir .btn{margin-top:12px}
+
+/* ---------- Telas menores ---------- */
+@container (max-width:1000px){
+.ml.ap .entrada-grade,.ml.admin .adm-duas,.ml.admin .adm-status{grid-template-columns:1fr}
+.ml.admin .areas a{grid-template-columns:56px 1fr auto}
+.ml.admin .a-num{grid-column:2/-1}
+}
+@container (max-width:720px){
+.ml.ap .evento-grade{grid-template-columns:1fr}
+.ml.ap .logo-cliente{max-width:280px}
+.ml.ap .arquivos li{grid-template-columns:56px 1fr;gap:14px}
+.ml.ap .arquivos .ext{width:56px;height:56px;font-size:19px}
+.ml.ap .arquivos .btn{grid-column:1/-1}
+.ml.ap .validade-grade{grid-template-columns:1fr}
+.ml.ap .nav-dir{gap:14px}
+.ml.admin .nav-dir a:first-child{display:none}
+.ml.admin .arq-adm li{grid-template-columns:44px 1fr}
+.ml.admin .arq-adm .ext{width:44px;height:44px;font-size:16px}
+.ml.admin .arq-adm .acoes{grid-column:1/-1;flex-wrap:wrap}
+.ml.admin .duas{grid-template-columns:1fr}
+.ml.admin .areas a{grid-template-columns:48px 1fr;gap:14px}
+.ml.admin .mini-logo{width:48px;height:48px}
+.ml.admin .a-data{grid-column:2;flex-direction:row;align-items:center}
+.ml.admin .a-num{grid-column:2}
+}
+.ml.ap.entrada main{display:flex;flex-direction:column;background:var(--preto)}
+.ml.ap.entrada footer .legal{border-top:1px solid #333;padding-top:24px}
