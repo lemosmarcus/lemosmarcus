@@ -377,6 +377,35 @@
     const opts = () => ({
       status: ($('[data-opt-status]', compose) || {}).value || '',
       attachments: $$('[data-opt-att]:checked', compose).map((c) => +c.value),
+      seq: [0, 1].map((i) => ({
+        tpl: +(($('[data-seq-tpl="' + i + '"]', compose) || {}).value || 0),
+        days: +(($('[data-seq-days="' + i + '"]', compose) || {}).value || 0),
+      })).filter((s, i, all) => s.tpl && s.days && (i === 0 || all[0].tpl)),
+    });
+    const caseLabel = (mail) => {
+      const s = $('[data-case]', mail);
+      return s && s.value ? s.options[s.selectedIndex].text : '';
+    };
+
+    // ---- frases prontas ----
+    compose.addEventListener('change', (e) => {
+      const sel = e.target.closest('[data-snippet]');
+      if (!sel || !sel.value) return;
+      const mail = sel.closest('[data-mail]');
+      const ta = $('[data-body]', mail);
+      const text = JSON.parse(sel.dataset.snippets || '{}')[sel.value] || '';
+      const slot = ta.value.match(/\[(Escreva 2 ou 3 frases|Duas ou três frases)[^\]]*\]/);
+      if (slot) {
+        ta.value = ta.value.replace(slot[0], text);
+      } else {
+        const at = ta.selectionStart != null && document.activeElement === ta ? ta.selectionStart : ta.value.search(/\n\s*\n(Anexei|Gostaria|Se fizer|Abraço)/);
+        const pos = at >= 0 ? at : ta.value.length;
+        ta.value = ta.value.slice(0, pos) + '\n\n' + text + ta.value.slice(pos);
+        ta.value = ta.value.replace(/\n{3,}/g, '\n\n');
+      }
+      sel.value = '';
+      ta.dispatchEvent(new Event('input', { bubbles: true }));
+      toast('Frase inserida. Ajuste o que quiser.');
     });
 
     // ---- IA: preenche os [colchetes] ----
@@ -484,7 +513,7 @@
         await api('email', Object.assign({
           tab: mail.dataset.tab, row: +mail.dataset.row, key: mail.dataset.key, mode, to,
           subject: $('[data-subject]', mail).value, body: $('[data-body]', mail).value,
-          reply: reply ? reply.checked : false, template: mail.dataset.tpl,
+          reply: reply ? reply.checked : false, template: mail.dataset.tpl, case_label: caseLabel(mail),
           save_email: !!($('[data-save-email]', mail) || {}).checked,
         }, opts()));
         state.textContent = mode === 'send' ? '✔ Enviado' : '✔ Rascunho no Gmail';
@@ -552,7 +581,7 @@
         const r = await api('schedule_email', Object.assign({
           tab: mail.dataset.tab, row: +mail.dataset.row, key: mail.dataset.key, to, send_at: when, seq, batch,
           subject: $('[data-subject]', mail).value, body: $('[data-body]', mail).value,
-          reply: reply ? reply.checked : false, template: mail.dataset.tpl,
+          reply: reply ? reply.checked : false, template: mail.dataset.tpl, case_label: caseLabel(mail),
           save_email: !!($('[data-save-email]', mail) || {}).checked,
         }, opts()));
         state.textContent = '🕒 Agendado para ' + r.send_at;

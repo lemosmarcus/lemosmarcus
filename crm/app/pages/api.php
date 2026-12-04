@@ -63,6 +63,8 @@ switch ($action) {
         $attIds = array_map('intval', (array) ($in['attachments'] ?? []));
         $status = trim((string) ($in['status'] ?? '')) ?: null;
         $tpl = trim((string) ($in['template'] ?? ''));
+        $seq = parse_sequence($in['seq'] ?? []);
+        $caseLabel = mb_substr(trim((string) ($in['case_label'] ?? '')), 0, 200);
         if ($action === 'schedule_email') {
             $at = strtotime((string) ($in['send_at'] ?? ''));
             if (!$at || $at < time() - 300) {
@@ -75,12 +77,13 @@ switch ($action) {
             $seq = max(0, (int) ($in['seq'] ?? 0));
             $at += (int) round($seq * outbox_cfg()['interval'] * (0.75 + mt_rand(0, 50) / 100));
             outbox_add($lead, $to, $subject, $body, $attIds, $status, $tpl, !empty($in['reply']), 'scheduled', max($at, time()),
-                (string) ($in['batch'] ?? ''), !empty($in['save_email']));
+                (string) ($in['batch'] ?? ''), !empty($in['save_email']), $seq, $caseLabel);
             log_activity($lead['tab'], $lead['key'], $lead['row'], 'scheduled', 'Agendou e-mail para ' . date('d/m/Y H:i', $at) . ': ' . $subject);
             json_out(['ok' => true, 'send_at' => date('d/m H:i', $at)]);
         }
         $send = ($in['mode'] ?? 'draft') === 'send';
-        $res = send_lead_email($lead, $to, $subject, $body, $attIds, $status, $tpl, !empty($in['reply']), $send, !empty($in['save_email']));
+        $res = send_lead_email($lead, $to, $subject, $body, $attIds, $status, $tpl, !empty($in['reply']), $send, !empty($in['save_email']),
+            '', ['case' => $caseLabel, 'seq' => $send ? $seq : []]);
         json_out(['ok' => true, 'sent' => $send, 'saved_email' => $res['saved_email']]);
     }
 

@@ -40,8 +40,10 @@ function outbox_cfg(): array
  * Retorna ['message_id' => ..., 'saved_email' => bool].
  */
 function send_lead_email(array $lead, array $to, string $subject, string $body, array $attIds, ?string $status,
-    string $tpl, bool $reply, bool $send, bool $saveEmail, string $via = ''): array
+    string $tpl, bool $reply, bool $send, bool $saveEmail, string $via = '', array $extra = []): array
 {
+    $seq = $extra['seq'] ?? [];
+    unset($extra['seq']);
     $atts = [];
     foreach ($attIds as $id) {
         if ($a = attachment((int) $id)) {
@@ -66,11 +68,18 @@ function send_lead_email(array $lead, array $to, string $subject, string $body, 
     $detail = [
         'subject' => $subject, 'to' => $to, 'message_id' => $res['id'], 'thread_id' => $res['threadId'],
         'draft' => !$send, 'template' => $tpl, 'attachments' => array_column($atts, 'filename'), 'via' => $via,
-    ];
+    ] + array_filter($extra, fn($v) => $v !== '' && $v !== null);
     if ($send) {
-        $summary = 'E-mail ' . ($via === 'auto' ? 'automático ' : ($via === 'scheduled' ? 'agendado ' : '')) . 'enviado'
+        $summary = 'E-mail ' . (['auto' => 'automático ', 'scheduled' => 'agendado ', 'sequence' => 'de follow-up automático '][$via] ?? '') . 'enviado'
             . ($tpl !== '' ? ' (modelo ' . $tpl . ')' : '') . ' em ' . today_br();
-        record_lead_action($lead, 'email', $summary, $status ?: null, $detail);
+        $lead = record_lead_action($lead, 'email', $summary, $status ?: null, $detail);
+        if ($seq) {
+            try {
+                sequence_next($lead, $seq, $attIds);
+            } catch (Throwable $e) {
+                log_activity($lead['tab'], $lead['key'], $lead['row'], 'sequence', 'Não deu para agendar o próximo passo da sequência: ' . $e->getMessage());
+            }
+        }
     } else {
         log_activity($lead['tab'], $lead['key'], $lead['row'], 'draft', 'Rascunho criado no Gmail' . ($tpl !== '' ? ' (modelo ' . $tpl . ')' : ''), $detail);
     }
@@ -159,7 +168,7 @@ function strip_brackets(string $body): array
  * Monta o e-mail automático de um lead. Retorna
  * ['subject', 'body', 'removed' => [...], 'skip' => motivo ou null, 'warn' => [...], 'to' => [...]].
  */
-function auto_compose(array $lead, array $tpl): array
+function auto_compose(array $lead, array $tpl, bool $sequence = false): array
 {
     $cfg = outbox_cfg();
     $vars = template_vars($lead);
@@ -186,10 +195,14 @@ function auto_compose(array $lead, array $tpl): array
     if (!$skip && in_array(norm($lead['status']), $cfg['block_status'], true)) {
         $skip = 'status "' . $lead['status'] . '" está na lista de não contatar';
     }
-    if (!$skip && $cfg['skip_days'] > 0 && ($ts = last_email_ts($lead)) && $ts > time() - $cfg['skip_days'] * 86400) {
-        $skip = 'recebeu e-mail em ' . date('d/m', $ts) . ' (menos de ' . $cfg['skip_days'] . ' dias)';
+    $lastTs = last_email_ts($lead);
+    if (!$skip && $lastTs && ($resp = lead_response_since($lead, $lastTs - 120))) {
+        $skip = $resp === 'bounce' ? 'o último e-mail voltou (confira o endereço)' : 'respondeu ao último e-mail';
     }
-    if (!$skip && outbox_pending_for($lead)) {
+    if (!$skip && !$sequence && $cfg['skip_days'] > 0 && $lastTs && $lastTs > time() - $cfg['skip_days'] * 86400) {
+        $skip = 'recebeu e-mail em ' . date('d/m', $lastTs) . ' (menos de ' . $cfg['skip_days'] . ' dias)';
+    }
+    if (!$skip && !$sequence && outbox_pending_for($lead)) {
         $skip = 'já tem e-mail na fila de envio';
     }
     $words = count(preg_split('/\s+/u', trim(explode("\nAbraço,", $body)[0])));
@@ -197,7 +210,7 @@ function auto_compose(array $lead, array $tpl): array
         $warn[] = 'texto curto depois de tirar os colchetes (' . $words . ' palavras)';
     }
     return ['subject' => $subject, 'body' => $body, 'removed' => $removed, 'skip' => $skip, 'warn' => $warn,
-        'to' => $lead['emails'], 'case' => $f['note']];
+        'to' => $lead['emails'], 'case' => $f['note'], 'case_label' => $f['case_label']];
 }
 
 /** Coloca a frase antes da despedida ("Abraço," / "Atenciosamente,"), ou no fim. */
@@ -234,18 +247,69 @@ function outbox_pending_for(array $lead): bool
  * Coloca um e-mail na fila. $mode: 'scheduled' (hora escolhida) ou 'auto' (lote automático).
  */
 function outbox_add(array $lead, array $to, string $subject, string $body, array $attIds, ?string $status, string $tpl,
-    bool $reply, string $mode, int $sendAt, string $batch = '', bool $saveEmail = false): int
+    bool $reply, string $mode, int $sendAt, string $batch = '', bool $saveEmail = false, array $seq = [], string $caseLabel = ''): int
 {
     $u = current_user();
     $st = db()->prepare('INSERT INTO outbox (user_id, batch, mode, tab, row_key, row_num, title, to_addr, subject, body,
-        attachments, status_after, template, reply, save_email, send_at, state, attempts, created_at)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?)');
+        attachments, status_after, template, reply, save_email, send_at, state, attempts, created_at, seq, case_label)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?)');
     $st->execute([
         $u['id'] ?? null, $batch, $mode, $lead['tab'], $lead['key'], $lead['row'], $lead['title'], implode(', ', $to),
         $subject, $body, json_encode(array_map('intval', $attIds)), $status ?: null, $tpl, $reply ? 1 : 0, $saveEmail ? 1 : 0,
-        date('Y-m-d H:i:s', $sendAt), 'pending', date('Y-m-d H:i:s'),
+        date('Y-m-d H:i:s', $sendAt), 'pending', date('Y-m-d H:i:s'), $seq ? json_encode(array_values($seq)) : null, $caseLabel ?: null,
     ]);
     return (int) db()->lastInsertId();
+}
+
+/**
+ * Sequência: lê os passos enviados pelo formulário ([['tpl' => id, 'days' => n], ...]),
+ * mantendo só modelos que existem e prazos entre 1 e 60 dias.
+ */
+function parse_sequence($raw): array
+{
+    $out = [];
+    foreach ((array) $raw as $step) {
+        $tpl = (int) ($step['tpl'] ?? 0);
+        $days = (int) ($step['days'] ?? 0);
+        if ($tpl && $days >= 1 && $days <= 60 && template($tpl)) {
+            $out[] = ['tpl' => $tpl, 'days' => $days];
+        }
+    }
+    return array_slice($out, 0, 3);
+}
+
+/**
+ * Depois de um envio, agenda o próximo passo da sequência (ex.: modelo C em 8 dias),
+ * já montado pelas regras e sem os [colchetes]. Ele só sai se o lead não responder:
+ * a detecção de respostas cancela o que estiver na fila.
+ */
+function sequence_next(array $lead, array $seq, array $attIds = []): void
+{
+    $step = array_shift($seq);
+    $tpl = $step ? template((int) $step['tpl']) : null;
+    if (!$tpl) {
+        return;
+    }
+    $code = (string) ($tpl['code'] ?: $tpl['name']);
+    $a = auto_compose($lead, $tpl, true);
+    if ($a['skip']) {
+        log_activity($lead['tab'], $lead['key'], $lead['row'], 'sequence', 'Sequência parou antes do modelo ' . $code . ': ' . $a['skip']);
+        return;
+    }
+    $reply = (int) $tpl['reply_in_thread'] === 1;
+    $subject = $a['subject'];
+    if ($reply && ($last = last_email_sent($lead['tab'], $lead['key']))) {
+        $subject = 'Re: ' . preg_replace('/^(re:\s*)+/i', '', (string) ($last['subject'] ?? $subject));
+    }
+    $when = strtotime('+' . (int) $step['days'] . ' days');
+    if (outbox_cfg()['business']) {
+        $when = next_business_time($when);
+    }
+    $tplAtt = json_decode((string) $tpl['attachment_ids'], true) ?: [];
+    outbox_add($lead, $a['to'], $subject, $a['body'], $tplAtt, $tpl['set_status'] ?: null, $code, $reply, 'sequence', $when,
+        'seq-' . $lead['key'], false, $seq, $a['case_label']);
+    log_activity($lead['tab'], $lead['key'], $lead['row'], 'scheduled', 'Follow-up automático (modelo ' . $code . ') agendado para '
+        . date('d/m/Y H:i', $when) . ', se não houver resposta');
 }
 
 /** Horários de envio de um lote: começa em $start e espaça pelo intervalo, com variação de ±25%. */
@@ -371,12 +435,12 @@ function outbox_process(int $max = 1, int $maxSeconds = 0): int
                 set_setting('outbox_note', 'Limite diário de ' . $cfg['daily_limit'] . ' e-mails atingido; a fila continua amanhã.');
                 break;
             }
-            if ($o['mode'] === 'auto' && $cfg['business']) {
+            if (in_array($o['mode'], ['auto', 'sequence'], true) && $cfg['business']) {
                 $next = next_business_time(time());
                 if ($next > time() + 60) {
                     // fora do horário comercial: empurra o lote inteiro, mantendo o espaçamento
                     $delta = $next - strtotime((string) $o['send_at']);
-                    db()->prepare("UPDATE outbox SET send_at = datetime(send_at, '+' || ? || ' seconds') WHERE state = 'pending' AND mode = 'auto' AND send_at <= ?")
+                    db()->prepare("UPDATE outbox SET send_at = datetime(send_at, '+' || ? || ' seconds') WHERE state = 'pending' AND mode IN ('auto', 'sequence') AND send_at <= ?")
                         ->execute([$delta, date('Y-m-d H:i:s', $next)]);
                     continue;
                 }
@@ -414,7 +478,11 @@ function outbox_send_one(array $o): string
         outbox_set($id, ['state' => 'failed', 'error' => 'Lead não encontrado na planilha (apagado ou renomeado).']);
         return 'failed';
     }
-    if ($o['mode'] === 'auto') {
+    if ($resp = lead_response_since($lead, strtotime((string) $o['created_at']) - 120)) {
+        outbox_set($id, ['state' => 'skipped', 'error' => $resp === 'bounce' ? 'O e-mail anterior voltou (endereço inválido?).' : 'O lead respondeu.']);
+        return 'skipped';
+    }
+    if (in_array($o['mode'], ['auto', 'sequence'], true)) {
         if (in_array(norm($lead['status']), $cfg['block_status'], true)) {
             outbox_set($id, ['state' => 'skipped', 'error' => 'Status mudou para "' . $lead['status'] . '".']);
             return 'skipped';
@@ -437,7 +505,8 @@ function outbox_send_one(array $o): string
     try {
         $to = parse_recipients((string) $o['to_addr']);
         send_lead_email($lead, $to, (string) $o['subject'], (string) $o['body'], json_decode((string) $o['attachments'], true) ?: [],
-            $o['status_after'], (string) $o['template'], (bool) $o['reply'], true, (bool) $o['save_email'], (string) $o['mode']);
+            $o['status_after'], (string) $o['template'], (bool) $o['reply'], true, (bool) $o['save_email'], (string) $o['mode'],
+            ['case' => (string) $o['case_label'], 'seq' => json_decode((string) $o['seq'], true) ?: []]);
         outbox_set($id, ['state' => 'sent', 'sent_at' => date('Y-m-d H:i:s'), 'error' => null]);
         return 'sent';
     } catch (Throwable $e) {
@@ -460,32 +529,95 @@ function outbox_send_one(array $o): string
     }
 }
 
-/** Chamado nas páginas: envia no máximo um item vencido, no fim da requisição. */
+/**
+ * Chamado nas páginas (para quem ainda não tem o cron): no fim da requisição,
+ * procura respostas (a cada 10 min), envia no máximo um item vencido da fila
+ * e faz o backup semanal.
+ */
 function maybe_process_outbox(): void
 {
     if (time() - (int) setting('outbox_tick', '0') < 60) {
         return;
     }
+    set_setting('outbox_tick', (string) time());
     $due = db()->prepare("SELECT COUNT(*) FROM outbox WHERE state = 'pending' AND send_at <= ?");
     $due->execute([date('Y-m-d H:i:s')]);
-    if (!(int) $due->fetchColumn()) {
+    $jobs = [
+        'replies' => time() - (int) setting('replies_last_run', '0') > 600,
+        'outbox'  => (int) $due->fetchColumn() > 0,
+        'backup'  => backup_due(),
+    ];
+    if (!array_filter($jobs)) {
         return;
     }
-    set_setting('outbox_tick', (string) time());
-    register_shutdown_function(function () {
+    register_shutdown_function(function () use ($jobs) {
         if (function_exists('fastcgi_finish_request')) {
             @fastcgi_finish_request();
         }
+        run_background_jobs($jobs, 1);
+    });
+}
+
+/** Respostas primeiro (para não mandar follow-up a quem acabou de responder), depois a fila e o backup. */
+function run_background_jobs(array $jobs, int $maxSend, int $maxSeconds = 0): array
+{
+    $out = ['replies' => 0, 'bounces' => 0, 'sent' => 0, 'backup' => ''];
+    if ($jobs['replies'] ?? false) {
         try {
-            outbox_process(1);
+            $r = check_replies();
+            $out['replies'] = $r['replies'];
+            $out['bounces'] = $r['bounces'];
+        } catch (Throwable $e) {
+            error_log('CRM: respostas: ' . $e->getMessage());
+        }
+    }
+    if ($jobs['outbox'] ?? false) {
+        try {
+            $out['sent'] = outbox_process($maxSend, $maxSeconds);
         } catch (Throwable $e) {
             error_log('CRM: fila de e-mails: ' . $e->getMessage());
         }
-    });
+    }
+    if ($jobs['backup'] ?? false) {
+        try {
+            $out['backup'] = backup_send();
+        } catch (Throwable $e) {
+            error_log('CRM: backup: ' . $e->getMessage());
+        }
+    }
+    return $out;
 }
 
 function outbox_state_label(string $s): string
 {
     return ['pending' => 'Na fila', 'sending' => 'Enviando', 'sent' => 'Enviado', 'failed' => 'Falhou',
+        'sequence' => 'Sequência',
         'canceled' => 'Cancelado', 'skipped' => 'Pulado'][$s] ?? $s;
+}
+
+/**
+ * Campos "Se não responder, enviar o modelo X depois de N dias" (até 2 passos).
+ * Sugestão: depois de A, A-AG, B ou G, o modelo C em 8 dias.
+ */
+function sequence_fields(?array $tpl): string
+{
+    $tpls = templates('email');
+    $byCode = [];
+    foreach ($tpls as $t) {
+        $byCode[(string) $t['code']] = (int) $t['id'];
+    }
+    $first = $tpl && preg_match('/^(A|A-AG|B|G)$/i', (string) $tpl['code']) && isset($byCode['C']) ? $byCode['C'] : 0;
+    $sel = function (int $i, int $chosen) use ($tpls): string {
+        $h = '<select name="seq[' . $i . '][tpl]" data-seq-tpl="' . $i . '"><option value="">(nenhum)</option>';
+        foreach ($tpls as $t) {
+            $h .= '<option value="' . (int) $t['id'] . '"' . ((int) $t['id'] === $chosen ? ' selected' : '') . '>'
+                . e(($t['code'] ? $t['code'] . '. ' : '') . $t['name']) . '</option>';
+        }
+        return $h . '</select>';
+    };
+    return '<fieldset class="seq"><legend>Se não responder (sequência automática)</legend>'
+        . '<div class="seq-step"><span>Enviar</span>' . $sel(0, $first) . '<span>depois de</span><input type="number" min="1" max="60" name="seq[0][days]" data-seq-days="0" value="8"><span>dias</span></div>'
+        . '<div class="seq-step"><span>Depois,</span>' . $sel(1, 0) . '<span>mais</span><input type="number" min="1" max="60" name="seq[1][days]" data-seq-days="1" value="10"><span>dias depois</span></div>'
+        . '<p class="small muted">O próximo e-mail entra na fila já montado pelas regras (sem os [colchetes]) e sai na mesma conversa, se o modelo for de responder na conversa. Se a pessoa responder, ou o e-mail voltar, a sequência para sozinha. Vale para “Enviar” e “Agendar”, não para rascunhos.</p>'
+        . '</fieldset>';
 }

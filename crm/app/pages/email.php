@@ -54,10 +54,12 @@ layout_start('E-mail', ['active' => 'list', 'tab' => $tab, 'main_class' => 'cont
         <label class="check"><input type="checkbox" data-opt-att value="<?= (int) $a['id'] ?>" <?= in_array((int) $a['id'], array_map('intval', $tplAtt), true) ? 'checked' : '' ?>> <?= e($a['filename']) ?> <span class="muted small">(<?= number_format($a['size'] / 1048576, 1, ',', '.') ?> MB)</span></label>
       <?php endforeach; ?>
     </fieldset>
+    <?= sequence_fields($tpl) ?>
     <p class="small muted">Remetente: <b><?= e(setting('sender_name', '')) ?> &lt;<?= e(sender_email() ?: 'conta Google não conectada') ?>&gt;</b></p>
   </div>
 
   <?php
+  $activeSnippets = snippets_all(true);
   $activeCases = cases_all(true);
   $casesJson = [];
   foreach ($activeCases as $c) {
@@ -111,6 +113,14 @@ layout_start('E-mail', ['active' => 'list', 'tab' => $tab, 'main_class' => 'cont
       </select></label>
       <p class="small muted rule-note">Escolhido automaticamente: <?= e($ruleNote) ?>. <a href="<?= e(url('cases')) ?>" target="_blank">Editar casos</a></p>
     </div>
+    <?php endif; ?>
+    <?php if ($activeSnippets): $snipMap = []; foreach ($activeSnippets as $sn) { $snipMap[(int) $sn['id']] = snippet_text($sn, $l); } ?>
+    <label class="snip-pick">Inserir frase pronta
+      <select data-snippet data-snippets="<?= e(json_encode($snipMap, JSON_UNESCAPED_UNICODE)) ?>">
+        <option value="">Escolha um segmento…</option>
+        <?php foreach ($activeSnippets as $sn): ?><option value="<?= (int) $sn['id'] ?>"><?= e($sn['title']) ?></option><?php endforeach; ?>
+      </select>
+    </label>
     <?php endif; ?>
     <?php if (ai_configured()): ?><button class="btn btn-sm" type="button" data-ai-fill>✨ Preencher [colchetes] com IA</button><?php endif; ?>
     <?php if (!$bulk): ?>

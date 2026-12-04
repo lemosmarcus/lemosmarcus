@@ -97,6 +97,33 @@ if (is_post()) {
             set_setting('outbox_optout', trim(str_replace(["\r", "\n"], ' ', (string) ($_POST['optout'] ?? ''))));
             flash('success', 'Regras de envio salvas.');
             break;
+        case 'replies':
+            $rs = trim((string) ($_POST['reply_status'] ?? ''));
+            set_setting('reply_status', in_array($rs, stages(), true) ? $rs : '');
+            set_setting('backup_weekly', !empty($_POST['backup_weekly']) ? '1' : '0');
+            $bt = trim((string) ($_POST['backup_to'] ?? ''));
+            set_setting('backup_to', filter_var($bt, FILTER_VALIDATE_EMAIL) ? $bt : '');
+            flash('success', 'Configurações salvas.');
+            break;
+        case 'replies_run':
+            $r = check_replies();
+            flash('success', 'Verificado: ' . $r['replies'] . ' resposta(s) nova(s) e ' . $r['bounces'] . ' e-mail(s) que voltaram.');
+            break;
+        case 'backup_send':
+            try {
+                flash('success', 'Backup enviado para ' . backup_send() . '.');
+            } catch (Throwable $e) {
+                flash('error', 'Não foi possível enviar o backup: ' . $e->getMessage());
+            }
+            break;
+        case 'backup_download':
+            $file = backup_make();
+            header('Content-Type: application/gzip');
+            header('Content-Disposition: attachment; filename="' . backup_filename() . '"');
+            header('Content-Length: ' . filesize($file));
+            readfile($file);
+            @unlink($file);
+            exit;
         case 'reminders_run':
             $n = send_due_reminders();
             flash('success', $n ? "Lembretes enviados: $n." : 'Nenhum lembrete vencido para enviar.');
@@ -295,6 +322,30 @@ layout_start('Configurações', ['active' => 'settings']);
     <?php else: ?>O Cron Job ainda não rodou. Enquanto isso, os avisos saem quando alguém abre o CRM.<?php endif; ?>
   </p>
   <form method="post" class="inline"><?= csrf_field() ?><button class="btn" name="action" value="reminders_run">Enviar agora os lembretes vencidos</button></form>
+</section>
+
+<section class="card" id="respostas">
+  <h2>9. Respostas e backup</h2>
+  <p class="small">O CRM confere no Gmail (só remetente e assunto, sem ler o conteúdo) as conversas dos e-mails que ele enviou. Quando alguém responde, registra no histórico e na planilha, muda o status e cancela os envios da fila e as sequências daquele lead. E-mails que voltam (endereço inválido) também são marcados.</p>
+  <form method="post" class="stack">
+    <?= csrf_field() ?><input type="hidden" name="action" value="replies">
+    <div class="grid2">
+      <label>Status de quem respondeu
+        <select name="reply_status"><option value="">(não mudar o status)</option>
+          <?php $rsNow = (string) setting('reply_status', 'Em conversa'); foreach (stages() as $s): ?><option <?= $s === $rsNow ? 'selected' : '' ?>><?= e($s) ?></option><?php endforeach; ?>
+        </select></label>
+      <label>Enviar o backup para (vazio = <?= e(sender_email() ?: 'conta do CRM') ?>)<input type="email" name="backup_to" value="<?= e((string) setting('backup_to', '')) ?>"></label>
+    </div>
+    <label class="check"><input type="checkbox" name="backup_weekly" value="1" <?= setting('backup_weekly', '1') === '1' ? 'checked' : '' ?>> Enviar backup do CRM por e-mail toda semana</label>
+    <?php $bl = (int) setting('backup_last', '0'); ?>
+    <p class="small muted">O backup traz usuários, histórico, casos, frases, fila e configurações (os leads já ficam na planilha do Google). <?= $bl ? 'Último backup enviado em ' . date('d/m/Y H:i', $bl) . '.' : 'Nenhum backup enviado ainda.' ?> Guarde os e-mails de backup: eles contêm dados de acesso ao CRM.</p>
+    <div class="row-actions"><button class="btn btn-primary" type="submit">Salvar</button></div>
+  </form>
+  <div class="row-actions">
+    <form method="post" class="inline"><?= csrf_field() ?><button class="btn" name="action" value="replies_run">Verificar respostas agora</button></form>
+    <form method="post" class="inline"><?= csrf_field() ?><button class="btn" name="action" value="backup_send">Enviar backup agora</button></form>
+    <form method="post" class="inline" data-no-enc><?= csrf_field() ?><button class="btn" name="action" value="backup_download">Baixar backup</button></form>
+  </div>
 </section>
 
 <section class="card" id="envios">

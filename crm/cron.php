@@ -15,10 +15,15 @@ $n = send_due_reminders();
 if ($n > 0) {
     echo "Lembretes enviados: $n\n";
 }
-// Fila de e-mails agendados e automáticos: envia o que venceu, respeitando o
-// intervalo entre envios, por até 4 minutos (o próximo cron continua).
+// Respostas (cancela follow-ups de quem respondeu), fila de e-mails (por até
+// 4 minutos, respeitando o intervalo; o próximo cron continua) e backup semanal.
 set_time_limit(300);
-$m = outbox_process(20, 240);
-if ($m > 0) {
-    echo "E-mails da fila enviados: $m\n";
+$r = run_background_jobs(['replies' => true, 'outbox' => true, 'backup' => backup_due()], 20, 240);
+foreach (['replies' => 'Respostas novas', 'bounces' => 'E-mails que voltaram', 'sent' => 'E-mails da fila enviados'] as $k => $label) {
+    if ($r[$k] > 0) {
+        echo "$label: {$r[$k]}\n";
+    }
+}
+if ($r['backup'] !== '') {
+    echo "Backup enviado para {$r['backup']}\n";
 }

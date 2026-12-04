@@ -66,3 +66,24 @@ No cPanel, em **Avançado > Cron Jobs**, adicione uma tarefa com a configuraçã
 ## Testar localmente (sem Google)
 
 Crie `config.php` com `'mock' => true` e um `data/mock.json` no formato `{"tabs": {"Aba": [[cabeçalhos], [linha], ...]}}`, e rode `php -S localhost:8080`. Os e-mails vão para `data/outbox/`.
+
+## Envios agendados, automáticos e sequências
+
+- **Agendar:** na tela de e-mail, "Agendar envio" (ou "Agendar todos" no envio em massa).
+- **Disparo automático:** na Lista, selecione os leads e use "⚡ Disparo automático". O CRM monta os e-mails pelas regras, tira os [colchetes] sem dado, mostra a prévia e põe na fila.
+- **Sequência:** "Se não responder, enviar o modelo C depois de 8 dias". O próximo passo entra na fila sozinho e é cancelado se a pessoa responder.
+- **Fila:** fica em **Envios**, onde dá para editar, enviar já ou cancelar. As regras de segurança (limite diário, intervalo, horário comercial) ficam em Configurações > 8.
+- **Respostas:** o CRM verifica no Gmail, a cada execução do Cron Job, quem respondeu aos e-mails enviados por ele. Ele muda o status, registra na planilha e cancela os follow-ups.
+- **Relatório:** enviados e respostas por modelo, caso, forma de envio, aba e semana.
+
+## Backup e restauração
+
+Toda semana o CRM manda para a conta do Gmail conectada um e-mail com o arquivo `crm-backup-AAAA-MM-DD.sqlite.gz`. Também dá para baixar o backup na hora em Configurações > 9. Para restaurar:
+
+1. Descompacte o arquivo `.gz` (no Windows, com 7-Zip; no Mac, dois cliques).
+2. No Gerenciador de Arquivos do cPanel, entre em `public_html/crm/data/`.
+3. Renomeie o `crm.sqlite` atual para `crm-antigo.sqlite`.
+4. Apague `crm.sqlite-wal` e `crm.sqlite-shm`, se existirem.
+5. Envie o arquivo descompactado e renomeie-o para `crm.sqlite`.
+
+Os leads não estão no backup porque ficam na planilha do Google, que tem o próprio histórico de versões.

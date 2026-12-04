@@ -168,6 +168,32 @@ function migrate(PDO $pdo): void
             CREATE INDEX idx_outbox_due ON outbox(state, send_at);
             CREATE INDEX idx_outbox_lead ON outbox(tab, row_key);
         SQL,
+        6 => <<<SQL
+            CREATE TABLE gmail_seen (
+                message_id TEXT PRIMARY KEY,
+                thread_id TEXT,
+                tab TEXT,
+                row_key TEXT,
+                row_num INTEGER,
+                kind TEXT NOT NULL,
+                from_addr TEXT,
+                subject TEXT,
+                received_at TEXT,
+                created_at TEXT NOT NULL
+            );
+            CREATE INDEX idx_seen_lead ON gmail_seen(tab, row_key, kind);
+            CREATE TABLE snippets (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                title TEXT NOT NULL,
+                body TEXT NOT NULL,
+                keywords TEXT,
+                priority INTEGER NOT NULL DEFAULT 50,
+                active INTEGER NOT NULL DEFAULT 1,
+                updated_at TEXT
+            );
+            ALTER TABLE outbox ADD COLUMN seq TEXT;
+            ALTER TABLE outbox ADD COLUMN case_label TEXT;
+        SQL,
     ];
     foreach ($migrations as $v => $sql) {
         if ($v > $version) {
@@ -183,6 +209,9 @@ function migrate(PDO $pdo): void
             }
             if ($v === 4) {
                 seed_cases($pdo);
+            }
+            if ($v === 6) {
+                seed_snippets($pdo);
             }
         }
     }
@@ -301,5 +330,17 @@ function seed_cases(PDO $pdo): void
             $pdo->prepare('INSERT INTO settings (k, v) VALUES (?, ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v')
                 ->execute(['case_default', (string) $pdo->lastInsertId()]);
         }
+    }
+}
+
+/** Frases prontas iniciais (seed/frases.json, fora do Git). Entram desativadas, para revisão. */
+function seed_snippets(PDO $pdo): void
+{
+    $f = CRM_ROOT . '/seed/frases.json';
+    $list = is_file($f) ? (json_decode((string) file_get_contents($f), true) ?: []) : [];
+    $ins = $pdo->prepare('INSERT INTO snippets (title, body, keywords, priority, active, updated_at) VALUES (?, ?, ?, ?, ?, ?)');
+    foreach ($list as $i => $s) {
+        $ins->execute([(string) $s['titulo'], (string) $s['texto'], (string) ($s['palavras'] ?? ''), 10 * ($i + 1),
+            (int) ($s['ativa'] ?? 0), date('Y-m-d H:i:s')]);
     }
 }

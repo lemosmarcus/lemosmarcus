@@ -50,6 +50,79 @@ function case_keywords(array $c): array
     return $out; // normalizada => como foi digitada
 }
 
+/** Aba + colunas do lead, sem e-mails, links, telefones e datas, normalizado para busca de palavras. */
+function lead_profile_text(array $lead): string
+{
+    $parts = [$lead['tab']];
+    foreach ($lead['fields'] as $h => $v) {
+        $v = (string) $v;
+        if ($v === '' || str_contains($v, '@') || preg_match('~https?://~', $v) || preg_match('/^[\d\s()+\/.-]+$/', $v)) {
+            continue;
+        }
+        $parts[] = $h . ': ' . $v;
+    }
+    return ' ' . norm(implode(' | ', $parts)) . ' ';
+}
+
+/**
+ * Conta as palavras-chave encontradas no texto. Palavras curtas (RH, IA, CX) só valem
+ * inteiras; as longas aceitam variações ("operaç" pega operação e operações).
+ * Retorna [ocorrências, palavras encontradas como foram digitadas].
+ */
+function keyword_hits(string $text, array $keywords): array
+{
+    $n = 0;
+    $hits = [];
+    foreach ($keywords as $k => $raw) {
+        $q = preg_quote((string) $k, '/');
+        $re = mb_strlen((string) $k) <= 4 ? '/(?<![a-z0-9])' . $q . '(?![a-z0-9])/u' : '/(?<![a-z0-9])' . $q . '/u';
+        $m = preg_match_all($re, $text);
+        if ($m) {
+            $n += $m;
+            $hits[] = $raw;
+        }
+    }
+    return [$n, $hits];
+}
+
+// ---------------------------------------------------------------------------
+// Frases prontas (banco de frases por segmento)
+// ---------------------------------------------------------------------------
+
+function snippets_all(bool $onlyActive = false): array
+{
+    return db()->query('SELECT * FROM snippets' . ($onlyActive ? ' WHERE active = 1' : '') . ' ORDER BY priority, title')->fetchAll();
+}
+
+function snippet_get(int $id): ?array
+{
+    $st = db()->prepare('SELECT * FROM snippets WHERE id = ?');
+    $st->execute([$id]);
+    return $st->fetch() ?: null;
+}
+
+/** Frase com mais palavras-chave no perfil do lead (ou null). Retorna [frase, palavras encontradas]. */
+function pick_snippet(array $lead): array
+{
+    $text = lead_profile_text($lead);
+    $best = null;
+    $bestN = 0;
+    $bestHits = [];
+    foreach (snippets_all(true) as $s) {
+        [$n, $hits] = keyword_hits($text, case_keywords($s));
+        if ($n > $bestN || ($n === $bestN && $n > 0 && (int) $s['priority'] < (int) $best['priority'])) {
+            [$best, $bestN, $bestHits] = [$s, $n, $hits];
+        }
+    }
+    return [$best, $bestHits];
+}
+
+/** Texto da frase com as variáveis do lead ({{Empresa}}, colunas da planilha). */
+function snippet_text(array $s, array $lead): string
+{
+    return trim(render_template((string) $s['body'], template_vars($lead)));
+}
+
 /** Caso padrão (perfil misto ou desconhecido, e agências). */
 function case_default(): ?array
 {
@@ -72,31 +145,12 @@ function pick_case(array $lead, string $templateCode): array
     if (preg_match('/AG/i', $templateCode)) {
         return [$default, 'caso padrão para agências'];
     }
-    $parts = [$lead['tab']];
-    foreach ($lead['fields'] as $h => $v) {
-        $v = (string) $v;
-        if ($v === '' || str_contains($v, '@') || preg_match('~https?://~', $v) || preg_match('/^[\d\s()+\/.-]+$/', $v)) {
-            continue; // e-mails, links, telefones e datas não dizem nada do perfil
-        }
-        $parts[] = $h . ': ' . $v;
-    }
-    $text = ' ' . norm(implode(' | ', $parts)) . ' ';
+    $text = lead_profile_text($lead);
     $best = null;
     $bestHits = [];
     $bestN = 0;
     foreach (cases_all(true) as $c) {
-        $n = 0;
-        $hits = [];
-        foreach (case_keywords($c) as $k => $raw) {
-            $q = preg_quote($k, '/');
-            // palavras curtas (RH, IA, CX) só valem inteiras; as longas aceitam variações (operaç-ões)
-            $re = mb_strlen($k) <= 4 ? '/(?<![a-z0-9])' . $q . '(?![a-z0-9])/u' : '/(?<![a-z0-9])' . $q . '/u';
-            $m = preg_match_all($re, $text);
-            if ($m) {
-                $n += $m;
-                $hits[] = $raw;
-            }
-        }
+        [$n, $hits] = keyword_hits($text, case_keywords($c));
         if ($n > $bestN || ($n === $bestN && $n > 0 && (int) $c['priority'] < (int) $best['priority'])) {
             [$best, $bestN, $bestHits] = [$c, $n, $hits];
         }
@@ -144,6 +198,8 @@ function rules_fill(array $lead, string $templateCode, string $subject, string $
     $notes = [];
     $caseId = null;
     $caseText = '';
+    $caseLabel = '';
+    $snippetId = null;
 
     // 1. Parágrafos que são só instrução entre colchetes
     $paras = preg_split("/\n[ \t]*\n/", $body);
@@ -157,12 +213,20 @@ function rules_fill(array $lead, string $templateCode, string $subject, string $
             if ($case) {
                 $caseId = (int) $case['id'];
                 $caseText = case_paragraph($case);
+                $caseLabel = case_label($case);
                 $out[] = $caseText;
                 $notes[] = case_label($case) . ' (' . $why . ')';
                 continue;
             }
         }
         if ($isInstruction && str_starts_with($n, '[duas ou tres frases')) {
+            [$snip, $snipHits] = pick_snippet($lead);
+            if ($snip) {
+                $snippetId = (int) $snip['id'];
+                $out[] = snippet_text($snip, $lead);
+                $notes[] = 'Frase pronta: ' . $snip['title'] . ' (' . implode(', ', array_slice($snipHits, 0, 3)) . ')';
+                continue;
+            }
             $hints = [];
             foreach ($lead['fields'] as $h => $v) {
                 if (trim((string) $v) !== '' && preg_match('/gatilho|historico|como abordar|evento|tema|observa|o que fazem|publico|sobre a empresa|assuntos|programas|clientes|curadoria|ultima edicao/', norm((string) $h))) {
@@ -194,7 +258,8 @@ function rules_fill(array $lead, string $templateCode, string $subject, string $
     }
 
     $body = preg_replace("/\n{3,}/", "\n\n", $body);
-    return ['subject' => $subject, 'body' => $body, 'note' => implode(' · ', $notes), 'case_id' => $caseId, 'case_text' => $caseText];
+    return ['subject' => $subject, 'body' => $body, 'note' => implode(' · ', $notes), 'case_id' => $caseId, 'case_text' => $caseText,
+        'case_label' => $caseLabel, 'snippet_id' => $snippetId];
 }
 
 /**

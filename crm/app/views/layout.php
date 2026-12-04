@@ -47,6 +47,7 @@ function layout_start(string $title, array $opts = []): void
     <?php $obN = outbox_pending_count($u['role'] === 'admin' ? null : (int) $u['id']); ?>
     <a class="<?= $active === 'outbox' ? 'on' : '' ?>" href="<?= e(url('outbox')) ?>">Envios<?= $obN ? ' <span class="badge badge-soft" title="E-mails na fila">' . $obN . '</span>' : '' ?></a>
     <a class="<?= $active === 'templates' ? 'on' : '' ?>" href="<?= e(url('templates')) ?>">Modelos</a>
+    <a class="<?= $active === 'report' ? 'on' : '' ?>" href="<?= e(url('report')) ?>">Relatório</a>
     <?php if ($u['role'] === 'admin'): ?>
       <a class="<?= $active === 'users' ? 'on' : '' ?>" href="<?= e(url('users')) ?>">Usuários</a>
       <a class="<?= $active === 'settings' ? 'on' : '' ?>" href="<?= e(url('settings')) ?>">Configurações</a>

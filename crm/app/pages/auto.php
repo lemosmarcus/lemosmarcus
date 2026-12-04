@@ -49,6 +49,7 @@ if (is_post()) {
         }
     }
     $attIds = array_map('intval', (array) ($_POST['att'] ?? []));
+    $seq = parse_sequence($_POST['seq'] ?? []);
     $status = trim((string) ($_POST['status'] ?? '')) ?: null;
     $ready = [];
     $seen = [];
@@ -72,7 +73,7 @@ if (is_post()) {
     $batch = 'auto-' . date('YmdHis');
     $code = (string) ($tpl['code'] ?: $tpl['name']);
     foreach ($ready as $i => [$l, $a]) {
-        outbox_add($l, $a['to'], $a['subject'], $a['body'], $attIds, $status, $code, false, 'auto', $times[$i], $batch);
+        outbox_add($l, $a['to'], $a['subject'], $a['body'], $attIds, $status, $code, false, 'auto', $times[$i], $batch, false, $seq, $a['case_label']);
         log_activity($l['tab'], $l['key'], $l['row'], 'scheduled', 'Disparo automático agendado (modelo ' . $code . ') para ' . date('d/m/Y H:i', $times[$i]));
     }
     $first = date('d/m H:i', $times[0]);
@@ -130,6 +131,7 @@ layout_start('Disparo automático', ['active' => 'list', 'tab' => $tab]);
         <?php if (!attachments_list()): ?><span class="small muted">Nenhum anexo cadastrado.</span><?php endif; ?>
       </fieldset>
     </div>
+    <?= sequence_fields($tpl) ?>
     <fieldset class="when"><legend>Quando</legend>
       <label class="check"><input type="radio" name="when" value="now" checked data-when> Agora</label>
       <label class="check"><input type="radio" name="when" value="at" data-when> Agendar para</label>
