@@ -127,6 +127,8 @@ function base_padrao() {
              'subtitulo' => '', 'criado_em' => $t],
         ],
         'areas' => [],
+        'biblioteca' => [],
+        'shares' => [],
     ];
 }
 function base_arquivo() { return dir_dados() . '/base.json'; }
@@ -189,11 +191,11 @@ function responder_json($dados, $status = 200) {
     echo json_encode($dados, JSON_UNESCAPED_UNICODE);
     exit;
 }
-// Recebe um pedaço de um arquivo grande e, no último pedaço, guarda o arquivo na área.
+// Recebe um pedaço de um arquivo grande e, no último pedaço, guarda o arquivo em
+// $destDir, chamando $aoConcluir($fid, $nome, $total) para registrá-lo.
 // A autorização (painel ou link protegido) é feita por quem chama.
-function processar_parte($area, $aoConcluir = null) {
+function processar_parte($destDir, $aoConcluir) {
     @set_time_limit(0);
-    $id = $area['id'];
     $up = (string)($_POST['upload'] ?? '');
     $nome = nome_seguro($_POST['nome'] ?? '');
     $total = (int)($_POST['tamanho'] ?? -1);
@@ -225,10 +227,50 @@ function processar_parte($area, $aoConcluir = null) {
     if ($atual < $total) responder_json(['ok' => true, 'recebido' => $atual]);
     if ($atual !== $total) { @unlink($alvo); responder_json(['erro' => "“$nome” chegou com tamanho diferente. Envie de novo."], 400); }
     $fid = novo_id(8);
-    if (!@rename($alvo, dir_dados('arquivos/' . $id) . '/' . $fid)) responder_json(['erro' => "Falha ao salvar “$nome”."], 500);
-    adicionar_arquivo($id, $fid, $nome, $total);
-    if ($aoConcluir) $aoConcluir($fid, $nome, $total);
+    if (!is_dir($destDir)) @mkdir($destDir, 0755, true);
+    if (!@rename($alvo, $destDir . '/' . $fid)) responder_json(['erro' => "Falha ao salvar “$nome”."], 500);
+    $aoConcluir($fid, $nome, $total);
     responder_json(['ok' => true, 'concluido' => true, 'recebido' => $total]);
+}
+
+/* ---------- Biblioteca de materiais reutilizáveis ---------- */
+
+function biblioteca_itens($db) { return $db['biblioteca'] ?? []; }
+function biblioteca_por_id($db, $id) {
+    foreach (biblioteca_itens($db) as $m) if ($m['id'] === $id) return $m;
+    return null;
+}
+// Copia um material da biblioteca para uma pasta de destino, devolvendo os dados do arquivo.
+function copiar_material($material, $destDir) {
+    $origem = dir_dados('biblioteca') . '/' . $material['id'];
+    if (!is_file($origem)) return null;
+    if (!is_dir($destDir)) @mkdir($destDir, 0755, true);
+    $fid = novo_id(8);
+    if (!@copy($origem, $destDir . '/' . $fid)) return null;
+    return ['id' => $fid, 'nome' => $material['nome'], 'tamanho' => (int)$material['tamanho'], 'enviado_em' => agora()->format(DATE_ATOM), 'downloads' => 0];
+}
+
+/* ---------- Compartilhamento rápido (link de download, sem login) ---------- */
+
+function shares_lista($db) { return $db['shares'] ?? []; }
+function share_por_id($db, $id) {
+    foreach (shares_lista($db) as $s) if ($s['id'] === $id) return $s;
+    return null;
+}
+function share_por_token($db, $token) {
+    if (!preg_match('/^[a-f0-9]{24,40}$/', (string)$token)) return null;
+    foreach (shares_lista($db) as $s) if (!empty($s['token']) && hash_equals($s['token'], $token)) return $s;
+    return null;
+}
+function share_url($token) { return url_absoluta('baixar-rapido.php') . '?t=' . $token; }
+function share_fim($s) {
+    $d = data_valida($s['expira'] ?? '') ? $s['expira'] : '2099-12-31';
+    return new DateTimeImmutable($d . ' 23:59:59', new DateTimeZone(FUSO));
+}
+function share_valido($s) {
+    if (empty($s['ativo'])) return false;
+    if (($s['expira'] ?? '') === '') return true; // sem validade = não expira
+    return agora() <= share_fim($s);
 }
 
 /* ---------- Link de envio protegido ---------- */

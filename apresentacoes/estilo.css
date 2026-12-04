@@ -243,3 +243,15 @@
 .ml.ap.envio .progresso span{display:block;height:100%;width:0;background:var(--ambar);transition:width .2s}
 .ml.ap.envio .progresso-txt{font-size:14px;color:var(--cinza);min-height:1.3em;margin:0}
 .ml.ap.envio .envio-cartao .btn{width:100%}
+
+/* Biblioteca: seleção para anexar */
+.ml.admin .biblio-anexar{margin-top:18px;border-top:1px solid #ccc;padding-top:14px;max-width:760px}
+.ml.admin .biblio-anexar summary{font:600 15px/1.4 'Montserrat',sans-serif;cursor:pointer;list-style:disclosure-closed;display:list-item}
+.ml.admin .biblio-anexar[open] summary{list-style:disclosure-open}
+.ml.admin ul.escolher-materiais{list-style:none;margin:14px 0}
+.ml.admin .escolher-materiais li{padding:8px 0;border-bottom:1px solid #e3e3e3}
+.ml.admin .escolher-materiais label{display:flex;align-items:center;gap:10px;font-weight:400;margin:0;cursor:pointer}
+.ml.admin .escolher-materiais input{width:20px;height:20px;accent-color:var(--preto);flex:none}
+.ml.admin .ext-mini{font:400 13px/1 var(--titulo);background:var(--preto);color:#fff;padding:5px 7px;letter-spacing:.02em}
+.ml.admin .check-inline{display:flex;align-items:center;gap:10px;margin-top:14px;font-weight:600}
+.ml.admin .check-inline input{width:20px;height:20px;accent-color:var(--preto)}

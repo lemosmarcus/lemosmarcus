@@ -88,6 +88,29 @@ A pasta `dados/` (logos, arquivos e cadastro) já é bloqueada pelo `.htaccess`.
 Para isolar ainda mais, crie `/home/SEU_USUARIO/apresentacoes-dados`, mova o
 conteúdo de `dados/` para lá e altere `DADOS_DIR` em `config.php`.
 
+## Compartilhamento rápido (enviar sem criar login)
+
+Menu **Compartilhar** → *Novo compartilhamento*. Dê um nome (só para você),
+defina **PIN** (opcional) e **validade** (ou marque "sem prazo"), suba os
+arquivos e copie o **link** (`/apresentacoes/baixar-rapido.php?t=...`). Mande o
+link (e o PIN, por outro canal) para a pessoa — ela só abre e baixa, **sem
+usuário nem senha**. Dá para *desativar* ou *excluir* o link quando quiser.
+
+Use isto quando não precisa de uma área completa de cliente: é só disponibilizar
+um ou mais arquivos para alguém baixar.
+
+## Biblioteca de materiais (anexar sem subir de novo)
+
+Menu **Biblioteca**. Guarde ali os arquivos que você reaproveita (mini bio,
+deck padrão, vídeos institucionais). Depois, ao montar uma **área de cliente**
+ou um **compartilhamento**, use *Anexar da biblioteca* e marque o que quer — uma
+**cópia** entra naquele destino. Editar ou remover um material da biblioteca
+**não** altera as áreas que já o receberam.
+
+Importante: a biblioteca é só um atalho. Em qualquer área você continua podendo
+**subir arquivos novos e avulsos** (upload direto ou por FTP), misturando-os
+livremente com os que vieram da biblioteca.
+
 ## Como usar
 
 **Nova área (um cliente/evento):** Painel → *+ Nova área* → nome do cliente,

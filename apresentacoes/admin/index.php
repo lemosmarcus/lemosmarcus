@@ -164,24 +164,154 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $id = (string)($_POST['id'] ?? '');
 
     if ($acao === 'parte') {
+        $destino = (string)($_POST['destino'] ?? 'area');
+        if ($destino === 'biblioteca') {
+            session_write_close();
+            processar_parte(dir_dados('biblioteca'), function ($fid, $nome, $total) {
+                base_alterar(function (&$db) use ($fid, $nome, $total) {
+                    $db['biblioteca'][] = ['id' => $fid, 'nome' => $nome, 'tamanho' => $total, 'enviado_em' => agora()->format(DATE_ATOM)];
+                });
+            });
+        }
+        if ($destino === 'share') {
+            $s = share_por_id($db, $id);
+            if (!$s) responder_json(['erro' => 'Compartilhamento não encontrado.'], 404);
+            session_write_close();
+            processar_parte(dir_dados('shares/' . $s['id']), function ($fid, $nome, $total) use ($s) {
+                base_alterar(function (&$db) use ($s, $fid, $nome, $total) {
+                    foreach ($db['shares'] as &$x) if ($x['id'] === $s['id']) $x['arquivos'][] = ['id' => $fid, 'nome' => $nome, 'tamanho' => $total, 'enviado_em' => agora()->format(DATE_ATOM), 'downloads' => 0];
+                });
+            });
+        }
         $area = area_por_id($db, $id);
         if (!$area) responder_json(['erro' => 'Área não encontrada.'], 404);
         session_write_close();
-        processar_parte($area);
+        processar_parte(dir_dados('arquivos/' . $area['id']), function ($fid, $nome, $total) use ($area) {
+            adicionar_arquivo($area['id'], $fid, $nome, $total);
+        });
     }
 
     if ($acao === 'importar') {
-        $area = area_por_id($db, $id);
+        $alvo = (string)($_POST['destino'] ?? 'area'); // area | share | biblioteca
         $nome = nome_seguro($_POST['arquivo'] ?? '');
         $origem = dir_dados('entrada') . '/' . $nome;
-        if (!$area || !is_file($origem)) { flash('erro', 'Arquivo não encontrado na pasta de entrada.'); voltar_area($id, '#arquivos'); }
-        if (!in_array(extensao($nome), EXTENSOES_PERMITIDAS, true)) { flash('erro', '“' . h($nome) . '”: tipo de arquivo não permitido.'); voltar_area($id, '#arquivos'); }
+        $volta = $alvo === 'share' ? 'share' : ($alvo === 'biblioteca' ? 'biblioteca' : 'area');
+        $voltar = function ($msgTipo, $msg) use ($volta, $id) {
+            flash($msgTipo, $msg);
+            if ($volta === 'share') { header('Location: ?p=share&id=' . rawurlencode($id) . '#arquivos'); exit; }
+            if ($volta === 'biblioteca') { header('Location: ?p=biblioteca'); exit; }
+            voltar_area($id, '#arquivos');
+        };
+        if (!is_file($origem)) $voltar('erro', 'Arquivo não encontrado na pasta de entrada.');
+        if (!in_array(extensao($nome), EXTENSOES_PERMITIDAS, true)) $voltar('erro', '“' . h($nome) . '”: tipo de arquivo não permitido.');
         $fid = novo_id(8);
-        $destino = dir_dados('arquivos/' . $id) . '/' . $fid;
-        if (!@rename($origem, $destino)) { flash('erro', 'Não foi possível mover “' . h($nome) . '”.'); voltar_area($id, '#arquivos'); }
-        adicionar_arquivo($id, $fid, $nome, filesize($destino));
-        flash('ok', '“' . h($nome) . '” adicionado à área.');
+        if ($alvo === 'biblioteca') {
+            if (!@rename($origem, dir_dados('biblioteca') . '/' . $fid)) $voltar('erro', 'Não foi possível mover “' . h($nome) . '”.');
+            $tam = filesize(dir_dados('biblioteca') . '/' . $fid);
+            base_alterar(function (&$db) use ($fid, $nome, $tam) { $db['biblioteca'][] = ['id' => $fid, 'nome' => $nome, 'tamanho' => $tam, 'enviado_em' => agora()->format(DATE_ATOM)]; });
+            $voltar('ok', '“' . h($nome) . '” adicionado à biblioteca.');
+        } elseif ($alvo === 'share') {
+            $s = share_por_id($db, $id);
+            if (!$s) $voltar('erro', 'Compartilhamento não encontrado.');
+            if (!@rename($origem, dir_dados('shares/' . $id) . '/' . $fid)) $voltar('erro', 'Não foi possível mover “' . h($nome) . '”.');
+            $tam = filesize(dir_dados('shares/' . $id) . '/' . $fid);
+            base_alterar(function (&$db) use ($id, $fid, $nome, $tam) { foreach ($db['shares'] as &$x) if ($x['id'] === $id) $x['arquivos'][] = ['id' => $fid, 'nome' => $nome, 'tamanho' => $tam, 'enviado_em' => agora()->format(DATE_ATOM), 'downloads' => 0]; });
+            $voltar('ok', '“' . h($nome) . '” adicionado ao compartilhamento.');
+        } else {
+            $area = area_por_id($db, $id);
+            if (!$area) $voltar('erro', 'Área não encontrada.');
+            if (!@rename($origem, dir_dados('arquivos/' . $id) . '/' . $fid)) $voltar('erro', 'Não foi possível mover “' . h($nome) . '”.');
+            adicionar_arquivo($id, $fid, $nome, filesize(dir_dados('arquivos/' . $id) . '/' . $fid));
+            $voltar('ok', '“' . h($nome) . '” adicionado à área.');
+        }
+    }
+
+    if ($acao === 'anexar_biblioteca') {
+        $alvo = (string)($_POST['destino'] ?? 'area');
+        $ids = (array)($_POST['materiais'] ?? []);
+        $n = 0;
+        if ($alvo === 'share') {
+            $s = share_por_id($db, $id);
+            if (!$s) { flash('erro', 'Compartilhamento não encontrado.'); header('Location: ?p=shares'); exit; }
+            foreach ($ids as $mid) { $m = biblioteca_por_id($db, (string)$mid); if (!$m) continue; $arq = copiar_material($m, dir_dados('shares/' . $id)); if ($arq) { base_alterar(function (&$db) use ($id, $arq) { foreach ($db['shares'] as &$x) if ($x['id'] === $id) $x['arquivos'][] = $arq; }); $n++; } }
+            flash($n ? 'ok' : 'erro', $n ? "$n material(is) anexado(s) ao compartilhamento." : 'Selecione ao menos um material.');
+            header('Location: ?p=share&id=' . rawurlencode($id) . '#arquivos'); exit;
+        }
+        $area = area_por_id($db, $id);
+        if (!$area) { flash('erro', 'Área não encontrada.'); header('Location: ./'); exit; }
+        foreach ($ids as $mid) { $m = biblioteca_por_id($db, (string)$mid); if (!$m) continue; $arq = copiar_material($m, dir_dados('arquivos/' . $id)); if ($arq) { base_alterar(function (&$db) use ($id, $arq) { foreach ($db['areas'] as &$a) if ($a['id'] === $id) $a['arquivos'][] = $arq; }); $n++; } }
+        flash($n ? 'ok' : 'erro', $n ? "$n material(is) anexado(s) à área." : 'Selecione ao menos um material.');
         voltar_area($id, '#arquivos');
+    }
+
+    if ($acao === 'remover_material') {
+        $mid = (string)($_POST['material'] ?? '');
+        base_alterar(function (&$db) use ($mid) { $db['biblioteca'] = array_values(array_filter($db['biblioteca'] ?? [], function ($m) use ($mid) { return $m['id'] !== $mid; })); });
+        if (preg_match('/^[a-f0-9]+$/', $mid)) @unlink(dir_dados('biblioteca') . '/' . $mid);
+        flash('ok', 'Material removido da biblioteca.');
+        header('Location: ?p=biblioteca'); exit;
+    }
+
+    if ($acao === 'renomear_material') {
+        $mid = (string)($_POST['material'] ?? ''); $nome = nome_seguro($_POST['nome'] ?? '');
+        base_alterar(function (&$db) use ($mid, $nome) { foreach ($db['biblioteca'] as &$m) if ($m['id'] === $mid) { if (extensao($nome) === '') $nome .= '.' . extensao($m['nome']); $m['nome'] = $nome; } });
+        flash('ok', 'Nome atualizado.');
+        header('Location: ?p=biblioteca'); exit;
+    }
+
+    if ($acao === 'salvar_share') {
+        $nova = ($id === '');
+        $nome = trim((string)($_POST['nome'] ?? ''));
+        $pin = preg_replace('/\D/', '', (string)($_POST['pin'] ?? ''));
+        $ate = (string)($_POST['expira'] ?? '');
+        $semPrazo = !empty($_POST['sem_prazo']);
+        if ($nome === '') { flash('erro', 'Dê um nome ao compartilhamento (ex.: o nome da pessoa/evento).'); header('Location: ?p=share' . ($nova ? '' : '&id=' . rawurlencode($id))); exit; }
+        if ($semPrazo) $ate = '';
+        elseif (!data_valida($ate) || $ate < agora()->format('Y-m-d')) $ate = agora()->modify('+' . LINK_VALIDADE_DIAS . ' days')->format('Y-m-d');
+        if ($pin !== '' && strlen($pin) < 4) { flash('erro', 'O PIN deve ter de 4 a 8 dígitos (ou deixe em branco para link sem PIN).'); header('Location: ?p=share' . ($nova ? '' : '&id=' . rawurlencode($id))); exit; }
+        $novoId = $nova ? novo_id(8) : $id;
+        base_alterar(function (&$db) use ($nova, $novoId, $nome, $pin, $ate) {
+            if ($nova) {
+                $db['shares'][] = ['id' => $novoId, 'nome' => $nome, 'token' => novo_id(16), 'pin' => $pin !== '' ? password_hash($pin, PASSWORD_DEFAULT) : '', 'expira' => $ate, 'ativo' => true, 'arquivos' => [], 'criado_em' => agora()->format(DATE_ATOM)];
+                return;
+            }
+            foreach ($db['shares'] as &$s) if ($s['id'] === $novoId) {
+                $s['nome'] = $nome; $s['expira'] = $ate; $s['ativo'] = true;
+                if ($pin !== '') $s['pin'] = password_hash($pin, PASSWORD_DEFAULT);
+            }
+        });
+        if ($pin !== '') $_SESSION['pin_mostrar']['s' . $novoId] = $pin;
+        flash('ok', $nova ? 'Compartilhamento criado. Agora envie os arquivos.' : 'Alterações salvas.');
+        header('Location: ?p=share&id=' . rawurlencode($novoId) . ($nova ? '#arquivos' : '')); exit;
+    }
+
+    if ($acao === 'remover_pin_share') {
+        base_alterar(function (&$db) use ($id) { foreach ($db['shares'] as &$s) if ($s['id'] === $id) $s['pin'] = ''; });
+        flash('ok', 'PIN removido. O link passa a abrir sem PIN.');
+        header('Location: ?p=share&id=' . rawurlencode($id)); exit;
+    }
+
+    if ($acao === 'share_ativo') {
+        base_alterar(function (&$db) use ($id) { foreach ($db['shares'] as &$s) if ($s['id'] === $id) $s['ativo'] = !empty($_POST['ativar']); });
+        flash('ok', empty($_POST['ativar']) ? 'Compartilhamento desativado.' : 'Compartilhamento reativado.');
+        header('Location: ?p=share&id=' . rawurlencode($id)); exit;
+    }
+
+    if ($acao === 'remover_arquivo_share') {
+        $fid = (string)($_POST['arquivo'] ?? '');
+        base_alterar(function (&$db) use ($id, $fid) { foreach ($db['shares'] as &$s) if ($s['id'] === $id) $s['arquivos'] = array_values(array_filter($s['arquivos'], function ($f) use ($fid) { return $f['id'] !== $fid; })); });
+        if (preg_match('/^[a-f0-9]+$/', $fid)) @unlink(dir_dados('shares/' . $id) . '/' . $fid);
+        flash('ok', 'Arquivo removido.');
+        header('Location: ?p=share&id=' . rawurlencode($id) . '#arquivos'); exit;
+    }
+
+    if ($acao === 'excluir_share') {
+        if (($_POST['confirmar'] ?? '') !== 'EXCLUIR') { flash('erro', 'Para excluir, digite EXCLUIR.'); header('Location: ?p=share&id=' . rawurlencode($id) . '#excluir'); exit; }
+        $s = share_por_id($db, $id);
+        base_alterar(function (&$db) use ($id) { $db['shares'] = array_values(array_filter($db['shares'], function ($s) use ($id) { return $s['id'] !== $id; })); });
+        apagar_pasta(dir_dados('shares/' . $id));
+        flash('ok', 'Compartilhamento “' . h($s['nome'] ?? '') . '” excluído.');
+        header('Location: ?p=shares'); exit;
     }
 
     if ($acao === 'criar_link') {
@@ -407,8 +537,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 /* ============ Telas ============ */
 
 $db = base_ler();
-$nav = '<a href="./"' . ($p === 'painel' ? ' aria-current="page"' : '') . '>Áreas</a>'
-    . '<a href="?p=palestras"' . ($p === 'palestras' ? ' aria-current="page"' : '') . '>Palestras e treinamentos</a>'
+$ehShare = in_array($p, ['shares', 'share'], true);
+$nav = '<a href="./"' . ($p === 'painel' || $p === 'area' ? ' aria-current="page"' : '') . '>Áreas</a>'
+    . '<a href="?p=shares"' . ($ehShare ? ' aria-current="page"' : '') . '>Compartilhar</a>'
+    . '<a href="?p=biblioteca"' . ($p === 'biblioteca' ? ' aria-current="page"' : '') . '>Biblioteca</a>'
+    . '<a href="?p=palestras"' . ($p === 'palestras' ? ' aria-current="page"' : '') . '>Palestras</a>'
     . '<form method="post" class="inline">' . csrf_campo() . '<input type="hidden" name="acao" value="sair"><button class="link-nav" type="submit">Sair</button></form>';
 
 /* ---------- Lista de áreas ---------- */
@@ -609,6 +742,22 @@ if ($p === 'area') {
         <p class="progresso-txt" aria-live="polite"></p>
         <button class="btn escuro" type="submit">Enviar arquivos</button>
       </form>
+      <?php $bib = biblioteca_itens($db); if ($bib): ?>
+      <details class="biblio-anexar">
+        <summary>Anexar da biblioteca (<?= count($bib) ?> material(is))</summary>
+        <form method="post">
+          <?= csrf_campo() ?><input type="hidden" name="acao" value="anexar_biblioteca"><input type="hidden" name="destino" value="area"><input type="hidden" name="id" value="<?= h($a['id']) ?>">
+          <ul class="escolher-materiais">
+            <?php foreach ($bib as $m): ?>
+            <li><label><input type="checkbox" name="materiais[]" value="<?= h($m['id']) ?>"> <span class="ext-mini"><?= h(strtoupper(extensao($m['nome']))) ?></span> <b><?= h($m['nome']) ?></b> <span class="opc"><?= h(tamanho_legivel($m['tamanho'])) ?></span></label></li>
+            <?php endforeach; ?>
+          </ul>
+          <button class="btn" type="submit">Anexar selecionados</button>
+        </form>
+      </details>
+      <?php else: ?>
+      <p class="opc">Dica: cadastre materiais fixos em <a href="?p=biblioteca">Biblioteca</a> para anexá-los a qualquer área com um clique.</p>
+      <?php endif; ?>
       <?php $entrada = array_values(array_filter(scandir(dir_dados('entrada')) ?: [], function ($n) { return $n[0] !== '.' && is_file(dir_dados('entrada') . '/' . $n); })); ?>
       <details class="ftp" <?= $entrada ? 'open' : '' ?>>
         <summary>Enviar pelo Gerenciador de Arquivos ou FTP<?= $entrada ? ' (' . count($entrada) . ' arquivo(s) aguardando)' : '' ?></summary>
@@ -759,6 +908,212 @@ if ($p === 'area') {
       </form>
     </div></section>
     <?php endif; ?>
+    <?php
+    rodape(['script' => '<script src="../ap.js"></script>']);
+    exit;
+}
+
+/* ---------- Biblioteca de materiais ---------- */
+if ($p === 'biblioteca') {
+    $bib = biblioteca_itens($db);
+    topo('Biblioteca de materiais', ['classe' => 'admin', 'nav' => $nav]);
+    ?>
+    <section class="adm-topo"><div class="w">
+      <div class="adm-cab"><h1>Biblioteca de materiais</h1></div>
+      <p class="lead-adm">Guarde aqui os arquivos que você reaproveita (mini bio, deck padrão, vídeos). Depois, ao montar uma área ou um compartilhamento, anexe-os com um clique — sem subir de novo.</p>
+      <?php avisos_flash(); ?>
+    </div></section>
+    <section class="adm-bloco"><div class="w">
+      <?php if ($bib): ?>
+      <ul class="arq-adm">
+        <?php foreach ($bib as $m): ?>
+        <li>
+          <span class="ext"><?= h(strtoupper(extensao($m['nome']))) ?></span>
+          <span class="arq-info">
+            <form method="post" class="renomear">
+              <?= csrf_campo() ?><input type="hidden" name="acao" value="renomear_material"><input type="hidden" name="material" value="<?= h($m['id']) ?>">
+              <input class="campo-nome" name="nome" value="<?= h($m['nome']) ?>" aria-label="Nome do material">
+              <button class="link" type="submit">Salvar nome</button>
+            </form>
+            <span><?= h(tamanho_legivel($m['tamanho'])) ?> · adicionado em <?= h(data_hora_br($m['enviado_em'])) ?></span>
+          </span>
+          <span class="acoes">
+            <a class="link" href="<?= h(url('baixar.php?material=' . rawurlencode($m['id']))) ?>">Baixar</a>
+            <form method="post" class="inline" data-confirmar="Remover “<?= h($m['nome']) ?>” da biblioteca? As áreas que já o receberam não são afetadas."><?= csrf_campo() ?><input type="hidden" name="acao" value="remover_material"><input type="hidden" name="material" value="<?= h($m['id']) ?>"><button class="link perigo" type="submit">Remover</button></form>
+          </span>
+        </li>
+        <?php endforeach; ?>
+      </ul>
+      <?php else: ?><p>Nenhum material na biblioteca ainda.</p><?php endif; ?>
+
+      <h2 style="margin-top:36px">Adicionar material</h2>
+      <form method="post" enctype="multipart/form-data" class="upload" data-upload data-parte="<?= (int)tamanho_parte() ?>" data-max="<?= (int)TAMANHO_MAXIMO_ARQUIVO ?>">
+        <?= csrf_campo() ?><input type="hidden" name="acao" value="parte"><input type="hidden" name="destino" value="biblioteca">
+        <label class="soltar">
+          <input type="file" name="arquivos[]" multiple required accept="<?= h('.' . implode(',.', EXTENSOES_PERMITIDAS)) ?>">
+          <span><b>Escolha ou arraste os arquivos aqui</b><br>Até <?= h(tamanho_legivel(TAMANHO_MAXIMO_ARQUIVO)) ?> por arquivo.</span>
+        </label>
+        <div class="progresso" hidden><span></span></div>
+        <p class="progresso-txt" aria-live="polite"></p>
+        <button class="btn escuro" type="submit">Enviar à biblioteca</button>
+      </form>
+      <?php $entrada = array_values(array_filter(scandir(dir_dados('entrada')) ?: [], function ($n) { return $n[0] !== '.' && is_file(dir_dados('entrada') . '/' . $n); })); if ($entrada): ?>
+      <details class="ftp" open>
+        <summary>Enviar pelo Gerenciador de Arquivos ou FTP (<?= count($entrada) ?> aguardando)</summary>
+        <ul class="entrada-lista">
+          <?php foreach ($entrada as $n): ?>
+          <li><span><b><?= h($n) ?></b> · <?= h(tamanho_legivel(filesize(dir_dados('entrada') . '/' . $n))) ?></span>
+            <form method="post" class="inline"><?= csrf_campo() ?><input type="hidden" name="acao" value="importar"><input type="hidden" name="destino" value="biblioteca"><input type="hidden" name="arquivo" value="<?= h($n) ?>"><button class="btn" type="submit">Adicionar à biblioteca</button></form></li>
+          <?php endforeach; ?>
+        </ul>
+      </details>
+      <?php endif; ?>
+    </div></section>
+    <?php
+    rodape(['script' => '<script src="../ap.js"></script>']);
+    exit;
+}
+
+/* ---------- Lista de compartilhamentos rápidos ---------- */
+if ($p === 'shares') {
+    $shares = shares_lista($db);
+    usort($shares, function ($x, $y) { return strcmp($y['criado_em'] ?? '', $x['criado_em'] ?? ''); });
+    topo('Compartilhar arquivos', ['classe' => 'admin', 'nav' => $nav]);
+    ?>
+    <section class="adm-topo"><div class="w">
+      <div class="adm-cab"><h1>Compartilhar arquivos</h1><a class="btn" href="?p=share">+ Novo compartilhamento</a></div>
+      <p class="lead-adm">Para enviar arquivos a alguém <b>sem criar login</b>: suba os arquivos e mande o link. A pessoa só abre e baixa (com PIN e validade opcionais).</p>
+      <?php avisos_flash(); ?>
+    </div></section>
+    <section class="adm-lista"><div class="w">
+    <?php if (!$shares): ?>
+      <div class="vazio-adm"><h2>Nenhum compartilhamento ainda</h2><p>Crie um, suba os arquivos e copie o link para enviar.</p><div class="row"><a class="btn escuro" href="?p=share">Criar compartilhamento</a></div></div>
+    <?php else: ?>
+      <ul class="areas">
+      <?php foreach ($shares as $s): $val = share_valido($s); $dls = array_sum(array_map(function ($f) { return $f['downloads'] ?? 0; }, $s['arquivos'] ?? [])); ?>
+        <li class="<?= $val ? 'ativo' : 'expirado' ?>">
+          <a href="?p=share&amp;id=<?= h(rawurlencode($s['id'])) ?>">
+            <span class="mini-logo">↗</span>
+            <span class="a-info"><span class="a-cli">Compartilhamento<?= !empty($s['pin']) ? ' · com PIN' : '' ?></span><b><?= h($s['nome']) ?></b><span class="a-pal"><?= count($s['arquivos'] ?? []) ?> arquivo(s)</span></span>
+            <span class="a-data"><b><?= ($s['expira'] ?? '') === '' ? 'sem prazo' : h(data_br($s['expira'])) ?></b><span class="chip <?= $val ? 'ativo' : 'expirado' ?>"><?= $val ? 'Ativo' : (empty($s['ativo']) ? 'Desativado' : 'Expirado') ?></span></span>
+            <span class="a-num"><?= (int)$dls ?> download(s)</span>
+          </a>
+        </li>
+      <?php endforeach; ?>
+      </ul>
+    <?php endif; ?>
+    </div></section>
+    <?php
+    rodape(['script' => '<script src="../ap.js"></script>']);
+    exit;
+}
+
+/* ---------- Criar / editar compartilhamento ---------- */
+if ($p === 'share') {
+    $id = (string)($_GET['id'] ?? '');
+    $s = $id !== '' ? share_por_id($db, $id) : null;
+    if ($id !== '' && !$s) { flash('erro', 'Compartilhamento não encontrado.'); header('Location: ?p=shares'); exit; }
+    $nova = !$s;
+    $pinMostrar = $s ? ($_SESSION['pin_mostrar']['s' . $s['id']] ?? '') : ''; if ($s) unset($_SESSION['pin_mostrar']['s' . $s['id']]);
+    topo($nova ? 'Novo compartilhamento' : $s['nome'], ['classe' => 'admin', 'nav' => $nav]);
+    ?>
+    <section class="adm-topo"><div class="w">
+      <p class="voltar"><a href="?p=shares">← Todos os compartilhamentos</a></p>
+      <div class="adm-cab"><h1><?= $nova ? 'Novo compartilhamento' : h($s['nome']) ?></h1>
+        <?php if (!$nova): ?><a class="btn alt" href="<?= h(share_url($s['token'])) ?>" target="_blank" rel="noopener">Abrir o link</a><?php endif; ?>
+      </div>
+      <?php avisos_flash(); ?>
+    </div></section>
+
+    <?php if (!$nova): $val = share_valido($s); $u = share_url($s['token']); ?>
+    <section class="adm-bloco"><div class="w adm-status">
+      <div class="status-box <?= $val ? 'ativo' : 'expirado' ?>">
+        <span class="chip <?= $val ? 'ativo' : 'expirado' ?>"><?= $val ? 'Ativo' : (empty($s['ativo']) ? 'Desativado' : 'Expirado') ?></span>
+        <p><?= ($s['expira'] ?? '') === '' ? 'Sem prazo de validade.' : 'Disponível até 23h59 de <b>' . h(data_br($s['expira'])) . '</b>.' ?><?= !empty($s['pin']) ? ' Protegido por PIN.' : ' Sem PIN (qualquer pessoa com o link baixa).' ?></p>
+        <label>Link para enviar</label>
+        <div class="link-copia"><input class="campo" readonly value="<?= h($u) ?>" onclick="this.select()"><button type="button" class="btn" data-copiar="<?= h($u) ?>">Copiar</button></div>
+        <?php if ($pinMostrar !== ''): ?><p class="aviso-box ok" style="margin-top:12px">PIN deste link: <b style="font-size:20px;letter-spacing:2px"><?= h($pinMostrar) ?></b> — anote agora.</p><?php endif; ?>
+        <div class="row" style="margin-top:14px">
+          <?php if (!empty($s['pin'])): ?><button class="link perigo" type="submit" form="f-pin-off">Remover PIN</button><?php endif; ?>
+          <button class="link<?= $val ? ' perigo' : '' ?>" type="submit" form="f-ativo"><?= empty($s['ativo']) ? 'Reativar' : 'Desativar agora' ?></button>
+        </div>
+      </div>
+      <div class="convite">
+        <h2>Mensagem pronta</h2>
+        <?php $msg = "Olá!\n\nOs arquivos estão disponíveis para download aqui:\n" . $u . ($s['pin'] ? "\nPIN: " . ($pinMostrar !== '' ? $pinMostrar : '[o PIN que você definiu]') : '') . (($s['expira'] ?? '') !== '' ? "\n\nDisponível até " . data_br($s['expira']) . '.' : '') . "\n\nAbraço,\nMarcus Lemos"; ?>
+        <pre id="msg-share"><?= h($msg) ?></pre>
+        <div class="row"><button type="button" class="btn escuro" data-copiar-de="msg-share">Copiar mensagem</button></div>
+      </div>
+    </div></section>
+    <form method="post" id="f-pin-off" data-confirmar="Remover o PIN? O link passará a abrir sem PIN."><?= csrf_campo() ?><input type="hidden" name="acao" value="remover_pin_share"><input type="hidden" name="id" value="<?= h($s['id']) ?>"></form>
+    <form method="post" id="f-ativo"><?= csrf_campo() ?><input type="hidden" name="acao" value="share_ativo"><input type="hidden" name="id" value="<?= h($s['id']) ?>"><input type="hidden" name="ativar" value="<?= empty($s['ativo']) ? '1' : '0' ?>"></form>
+
+    <section class="adm-bloco gelo" id="arquivos"><div class="w">
+      <h2>Arquivos</h2>
+      <?php $arqs = $s['arquivos'] ?? []; if ($arqs): ?>
+      <ul class="arq-adm">
+        <?php foreach ($arqs as $f): ?>
+        <li>
+          <span class="ext"><?= h(strtoupper(extensao($f['nome']))) ?></span>
+          <span class="arq-info"><b><?= h($f['nome']) ?></b><span><?= h(tamanho_legivel($f['tamanho'])) ?> · <b><?= (int)($f['downloads'] ?? 0) ?> download(s)</b></span></span>
+          <span class="acoes">
+            <a class="link" href="<?= h(url('baixar.php?share=' . rawurlencode($s['token']) . '&f=' . rawurlencode($f['id']) . '&admin=1')) ?>">Baixar</a>
+            <form method="post" class="inline" data-confirmar="Remover “<?= h($f['nome']) ?>”?"><?= csrf_campo() ?><input type="hidden" name="acao" value="remover_arquivo_share"><input type="hidden" name="id" value="<?= h($s['id']) ?>"><input type="hidden" name="arquivo" value="<?= h($f['id']) ?>"><button class="link perigo" type="submit">Remover</button></form>
+          </span>
+        </li>
+        <?php endforeach; ?>
+      </ul>
+      <?php else: ?><p>Nenhum arquivo ainda.</p><?php endif; ?>
+      <form method="post" enctype="multipart/form-data" class="upload" data-upload data-parte="<?= (int)tamanho_parte() ?>" data-max="<?= (int)TAMANHO_MAXIMO_ARQUIVO ?>">
+        <?= csrf_campo() ?><input type="hidden" name="acao" value="parte"><input type="hidden" name="destino" value="share"><input type="hidden" name="id" value="<?= h($s['id']) ?>">
+        <label class="soltar"><input type="file" name="arquivos[]" multiple required accept="<?= h('.' . implode(',.', EXTENSOES_PERMITIDAS)) ?>"><span><b>Escolha ou arraste os arquivos aqui</b><br>Até <?= h(tamanho_legivel(TAMANHO_MAXIMO_ARQUIVO)) ?> por arquivo.</span></label>
+        <div class="progresso" hidden><span></span></div><p class="progresso-txt" aria-live="polite"></p>
+        <button class="btn escuro" type="submit">Enviar arquivos</button>
+      </form>
+      <?php $bib = biblioteca_itens($db); if ($bib): ?>
+      <details class="biblio-anexar"><summary>Anexar da biblioteca (<?= count($bib) ?>)</summary>
+        <form method="post"><?= csrf_campo() ?><input type="hidden" name="acao" value="anexar_biblioteca"><input type="hidden" name="destino" value="share"><input type="hidden" name="id" value="<?= h($s['id']) ?>">
+          <ul class="escolher-materiais"><?php foreach ($bib as $m): ?><li><label><input type="checkbox" name="materiais[]" value="<?= h($m['id']) ?>"> <span class="ext-mini"><?= h(strtoupper(extensao($m['nome']))) ?></span> <b><?= h($m['nome']) ?></b> <span class="opc"><?= h(tamanho_legivel($m['tamanho'])) ?></span></label></li><?php endforeach; ?></ul>
+          <button class="btn" type="submit">Anexar selecionados</button>
+        </form>
+      </details>
+      <?php endif; ?>
+      <?php $entrada = array_values(array_filter(scandir(dir_dados('entrada')) ?: [], function ($n) { return $n[0] !== '.' && is_file(dir_dados('entrada') . '/' . $n); })); if ($entrada): ?>
+      <details class="ftp" open><summary>Enviar pelo Gerenciador de Arquivos ou FTP (<?= count($entrada) ?>)</summary>
+        <ul class="entrada-lista"><?php foreach ($entrada as $n): ?><li><span><b><?= h($n) ?></b> · <?= h(tamanho_legivel(filesize(dir_dados('entrada') . '/' . $n))) ?></span>
+          <form method="post" class="inline"><?= csrf_campo() ?><input type="hidden" name="acao" value="importar"><input type="hidden" name="destino" value="share"><input type="hidden" name="id" value="<?= h($s['id']) ?>"><input type="hidden" name="arquivo" value="<?= h($n) ?>"><button class="btn" type="submit">Adicionar</button></form></li><?php endforeach; ?></ul>
+      </details>
+      <?php endif; ?>
+    </div></section>
+    <?php endif; ?>
+
+    <section class="adm-bloco"><div class="w">
+      <h2><?= $nova ? 'Dados do compartilhamento' : 'Configurações' ?></h2>
+      <form method="post" class="painel-form grade-form">
+        <?= csrf_campo() ?><input type="hidden" name="acao" value="salvar_share"><input type="hidden" name="id" value="<?= h($s['id'] ?? '') ?>">
+        <fieldset>
+          <legend>Identificação</legend>
+          <label for="s-nome">Nome <span class="opc">só para você se organizar (ex.: "Proposta — Fulano")</span></label>
+          <input class="campo" id="s-nome" name="nome" required value="<?= h($s['nome'] ?? '') ?>">
+        </fieldset>
+        <fieldset>
+          <legend>Proteção e validade</legend>
+          <label for="s-pin">PIN <span class="opc"><?= $nova ? '4 a 8 dígitos · deixe em branco para link sem PIN' : 'deixe em branco para manter o atual' ?></span></label>
+          <div class="senha-wrap"><input class="campo" id="s-pin" name="pin" inputmode="numeric" pattern="[0-9]{4,8}" maxlength="8" autocomplete="off"><button type="button" class="ver-senha" data-gerar-pin="s-pin">Gerar</button></div>
+          <label for="s-expira">Validade <span class="opc">23h59 deste dia</span></label>
+          <input class="campo" type="date" id="s-expira" name="expira" min="<?= h(agora()->format('Y-m-d')) ?>" value="<?= h($s['expira'] ?? agora()->modify('+' . LINK_VALIDADE_DIAS . ' days')->format('Y-m-d')) ?>">
+          <label class="check-inline"><input type="checkbox" name="sem_prazo" value="1" <?= ($s && ($s['expira'] ?? '') === '') ? 'checked' : '' ?>> Sem prazo (não expira)</label>
+        </fieldset>
+        <div class="row"><button class="btn escuro" type="submit"><?= $nova ? 'Criar compartilhamento' : 'Salvar' ?></button></div>
+      </form>
+      <?php if (!$nova): ?>
+      <form method="post" class="excluir" id="excluir" data-confirmar="Excluir este compartilhamento e seus arquivos?" style="margin-top:32px">
+        <h2>Excluir</h2><p>Apaga o link e os arquivos dele. Digite <b>EXCLUIR</b>.</p>
+        <?= csrf_campo() ?><input type="hidden" name="acao" value="excluir_share"><input type="hidden" name="id" value="<?= h($s['id']) ?>">
+        <input class="campo" name="confirmar" autocomplete="off" aria-label="Digite EXCLUIR"><button class="btn perigo" type="submit">Excluir definitivamente</button>
+      </form>
+      <?php endif; ?>
+    </div></section>
     <?php
     rodape(['script' => '<script src="../ap.js"></script>']);
     exit;

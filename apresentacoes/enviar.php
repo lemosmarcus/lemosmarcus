@@ -18,7 +18,8 @@ if (($_SERVER['REQUEST_METHOD'] === 'POST') && (($_POST['acao'] ?? '') === 'part
     if (!empty($area['link']['pin']) && !sessao_link_ok($area['link']['token'])) responder_json(['erro' => 'Confirme o PIN novamente.'], 403);
     $aid = $area['id'];
     session_write_close();
-    processar_parte($area, function () use ($aid) {
+    processar_parte(dir_dados('arquivos/' . $aid), function ($fid, $nome, $total) use ($aid) {
+        adicionar_arquivo($aid, $fid, $nome, $total);
         base_alterar(function (&$db) use ($aid) {
             foreach ($db['areas'] as &$a) if ($a['id'] === $aid) $a['link']['envios'] = ($a['link']['envios'] ?? 0) + 1;
         });

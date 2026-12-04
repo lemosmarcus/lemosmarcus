@@ -104,6 +104,7 @@
           var fim = Math.min(inicio + PARTE, arq.size), fd = new FormData();
           fd.append('csrf', campo('csrf')); fd.append('acao', 'parte'); fd.append('id', campo('id'));
           if (campo('token')) fd.append('token', campo('token'));
+          if (campo('destino')) fd.append('destino', campo('destino'));
           fd.append('upload', up); fd.append('nome', arq.name); fd.append('tamanho', arq.size); fd.append('inicio', inicio);
           fd.append('parte', arq.slice(inicio, fim), 'parte');
           return enviarParte(fd, 1).then(function (r) {
