@@ -1,8 +1,14 @@
 # Área de Apresentações — www.marcuslemos.com/apresentacoes
 
 Ferramenta para disponibilizar arquivos de apresentação a clientes, com acesso
-restrito por evento, e-mail + senha, código de verificação por e-mail (2 fatores)
-e expiração automática às 23h59 do dia do evento.
+restrito por evento e expiração automática às 23h59 do dia do evento. Cada área
+pode usar um de dois modos de acesso:
+
+- **Link + PIN (padrão):** o cliente recebe um link e um PIN de 4 a 8 dígitos,
+  abre e baixa — sem criar conta. Mais simples para quem recebe.
+- **E-mail + senha + código (2 fatores):** o cliente entra com e-mail e senha e
+  confirma com um código enviado ao e-mail. Use quando quiser verificação por
+  e-mail.
 
 - **Clientes:** `https://www.marcuslemos.com/apresentacoes/`
 - **Seu painel:** `https://www.marcuslemos.com/apresentacoes/admin/`
@@ -115,12 +121,21 @@ livremente com os que vieram da biblioteca.
 
 **Nova área (um cliente/evento):** Painel → *+ Nova área* → nome do cliente,
 logo, nome do evento, data, local, palestra do catálogo (ou uma variação do
-título), recado opcional, e-mail e senha do cliente (*Gerar* cria uma senha
-fácil de ditar). Depois envie os arquivos (dá para arrastar vários).
+título) e recado opcional. Em **Acesso do cliente**, escolha o modo:
+*Link + PIN* (padrão — defina o PIN, ou use *Gerar*) ou
+*E-mail + senha + código* (informe e-mail e senha; *Gerar* cria uma senha fácil
+de ditar). Depois envie os arquivos (dá para arrastar vários).
 
 **Enviar ao cliente:** a página da área mostra uma *Mensagem para o cliente*
-pronta (endereço, e-mail, senha e validade). Copie e envie. A senha aparece
-só logo após ser definida; depois, se precisar, defina uma nova.
+pronta, já no modo escolhido:
+- No modo **link + PIN**, a mensagem traz o **link** e o **PIN** (há também um
+  botão *Copiar link*).
+- No modo **e-mail + senha**, traz o endereço da área, o **e-mail** e a **senha**.
+
+Copie e envie. O PIN (ou a senha) aparece só logo após ser definido; depois,
+se precisar, defina um novo na seção *Acesso do cliente* (deixe em branco para
+manter o atual). Trocar o PIN ou a senha derruba quem estiver logado com o
+anterior.
 
 **Expiração:** por padrão o acesso vale até 23h59 do dia do evento (horário de
 Brasília). Depois disso, quem tentar entrar (ou já estiver dentro) vê:

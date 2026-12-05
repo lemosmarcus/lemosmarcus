@@ -168,6 +168,16 @@ function palestra_por_id($db, $id) {
     foreach ($db['palestras'] as $p) if ($p['id'] === $id) return $p;
     return null;
 }
+// Forma de acesso do cliente à área: 'pin' (padrão) ou 'login' (e-mail+senha+2FA).
+function modo_acesso($a) { return ($a['acesso'] ?? 'pin') === 'login' ? 'login' : 'pin'; }
+function area_por_token_cliente($db, $token) {
+    if (!preg_match('/^[a-f0-9]{24,40}$/', (string)$token)) return null;
+    foreach ($db['areas'] as $a) if (!empty($a['acesso_token']) && hash_equals($a['acesso_token'], $token)) return $a;
+    return null;
+}
+function area_link_cliente($a) {
+    return !empty($a['acesso_token']) ? url_absoluta('') . '?t=' . $a['acesso_token'] : url_absoluta('');
+}
 // Título exibido ao cliente: o personalizado, se houver; senão o do catálogo.
 function titulo_da_area($db, $a) {
     $p = palestra_por_id($db, $a['palestra_id'] ?? '');

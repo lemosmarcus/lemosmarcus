@@ -14,11 +14,55 @@ if (isset($_GET['cancelar'])) { unset($_SESSION['pendente']); ir(''); }
 if (isset($_GET['expirado'])) $expirado = true;
 if (isset($_GET['saiu'])) $info = 'Você saiu da área do cliente.';
 
+// Modo PIN: o cliente chega por um link com token (?t=...). Mostra a tela de PIN.
+$areaPin = null;
+$token = (string)($_REQUEST['t'] ?? ($_SESSION['area_pin_token'] ?? ''));
+if ($token !== '') {
+    $areaPin = area_por_token_cliente(base_ler(), $token);
+    if ($areaPin && modo_acesso($areaPin) === 'pin') {
+        $_SESSION['area_pin_token'] = $areaPin['acesso_token'];
+        if (area_expirada($areaPin)) { unset($_SESSION['area_pin_token']); $expirado = true; $areaPin = null; }
+    } else {
+        $areaPin = null;
+    }
+}
+
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if (!csrf_ok()) {
         $erro = 'A página ficou aberta por muito tempo. Tente novamente.';
     } else {
         $acao = $_POST['acao'] ?? '';
+
+        if ($acao === 'pin_area') {
+            $db = base_ler();
+            $area = area_por_token_cliente($db, (string)($_POST['token'] ?? ''));
+            if (!$area || modo_acesso($area) !== 'pin') {
+                $erro = 'Link inválido. Peça um novo.';
+            } elseif (area_expirada($area)) {
+                unset($_SESSION['area_pin_token']); $expirado = true; $areaPin = null;
+            } else {
+                $chave = 'areapin:' . $area['id'];
+                $ate = bloqueado_ate($chave);
+                if ($ate) {
+                    $erro = 'Muitas tentativas. Aguarde ' . max(1, (int)ceil(($ate - time()) / 60)) . ' minuto(s).';
+                } elseif (!empty($area['pin']) && password_verify(preg_replace('/\D/', '', (string)($_POST['pin'] ?? '')), $area['pin'])) {
+                    limpar_falhas($chave);
+                    session_regenerate_id(true);
+                    $_SESSION['cliente'] = ['area' => $area['id'], 'ult' => time(), 'versao' => $area['versao_acesso'] ?? 1];
+                    unset($_SESSION['area_pin_token']);
+                    base_alterar(function (&$db) use ($area) {
+                        foreach ($db['areas'] as &$a) if ($a['id'] === $area['id']) {
+                            $a['acessos'][] = ['quando' => agora()->format(DATE_ATOM), 'ip' => ip_cliente()];
+                            $a['acessos'] = array_slice($a['acessos'], -30);
+                        }
+                    });
+                    ir('area.php');
+                } else {
+                    registrar_falha($chave);
+                    $erro = 'PIN incorreto.';
+                }
+            }
+        }
 
         if ($acao === 'entrar') {
             $email = mb_strtolower(trim((string)($_POST['email'] ?? '')));
@@ -32,7 +76,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $db = base_ler();
                 $achadas = [];
                 foreach ($db['areas'] as $a) {
-                    if (mb_strtolower($a['email'] ?? '') === $email && !empty($a['senha']) && password_verify($senha, $a['senha'])) {
+                    if (modo_acesso($a) === 'login' && mb_strtolower($a['email'] ?? '') === $email && !empty($a['senha']) && password_verify($senha, $a['senha'])) {
                         $achadas[] = $a;
                     }
                 }
@@ -116,7 +160,7 @@ topo('Área do cliente', ['classe' => 'entrada']);
 <div class="entrada-txt">
 <p class="sobretitulo">Área do cliente</p>
 <h1>Materiais do seu evento</h1>
-<p class="lead">Acesse as apresentações e os arquivos preparados para o seu evento com o e-mail e a senha que você recebeu.</p>
+<p class="lead"><?= $areaPin ? 'Digite o PIN que você recebeu para acessar os materiais do seu evento.' : 'Acesse as apresentações e os arquivos preparados para o seu evento com o e-mail e a senha que você recebeu.' ?></p>
 </div>
 
 <div class="cartao" aria-live="polite">
@@ -127,6 +171,20 @@ topo('Área do cliente', ['classe' => 'entrada']);
     <p><?= mensagem_expirado() ?></p>
     <div class="row"><a class="btn escuro" href="<?= h(url('?cancelar=1')) ?>">Voltar</a></div>
   </div>
+
+<?php elseif ($areaPin): ?>
+  <h2>Digite o PIN</h2>
+  <p class="passo">Informe o PIN de acesso aos materiais de <b><?= h($areaPin['evento']) ?></b>.</p>
+  <?php if ($erro): ?><p class="aviso-box erro" role="alert"><?= h($erro) ?></p><?php endif; ?>
+  <form method="post" action="<?= h(url('')) ?>" class="form">
+    <?= csrf_campo() ?>
+    <input type="hidden" name="acao" value="pin_area">
+    <input type="hidden" name="token" value="<?= h($areaPin['acesso_token']) ?>">
+    <label for="pin">PIN</label>
+    <input class="campo codigo" id="pin" name="pin" inputmode="numeric" autocomplete="off" pattern="[0-9]{4,8}" maxlength="8" required autofocus placeholder="----">
+    <button class="btn escuro" type="submit">Entrar</button>
+  </form>
+  <p class="dica">Não recebeu o PIN? Escreva para <a href="mailto:<?= h(EMAIL_CONTATO) ?>"><?= h(EMAIL_CONTATO) ?></a>.</p>
 
 <?php elseif ($pend): ?>
   <h2>Verificação em duas etapas</h2>

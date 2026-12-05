@@ -360,18 +360,26 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             'titulo_personalizado' => trim((string)($_POST['titulo_personalizado'] ?? '')),
             'subtitulo_personalizado' => trim((string)($_POST['subtitulo_personalizado'] ?? '')),
             'mensagem' => trim((string)($_POST['mensagem'] ?? '')),
-            'email' => mb_strtolower(trim((string)$_POST['email'])),
+            'email' => mb_strtolower(trim((string)($_POST['email'] ?? ''))),
             'expira' => (string)($_POST['expira'] ?? ''),
             'ativo' => !empty($_POST['ativo']),
+            'acesso' => (($_POST['acesso'] ?? 'pin') === 'login') ? 'login' : 'pin',
         ];
         $senha = (string)($_POST['senha'] ?? '');
+        $pin = preg_replace('/\D/', '', (string)($_POST['pin'] ?? ''));
         $erros = [];
         if ($d['cliente'] === '') $erros[] = 'Informe o nome do cliente.';
         if ($d['evento'] === '') $erros[] = 'Informe o nome do evento.';
         if (!data_valida($d['data'])) $erros[] = 'Informe a data do evento.';
-        if (!filter_var($d['email'], FILTER_VALIDATE_EMAIL)) $erros[] = 'Informe um e-mail de acesso válido.';
-        if ($nova && $senha === '') $erros[] = 'Defina uma senha para o cliente.';
-        if ($senha !== '' && mb_strlen($senha) < 8) $erros[] = 'A senha do cliente precisa ter pelo menos 8 caracteres.';
+        if ($d['acesso'] === 'login') {
+            if (!filter_var($d['email'], FILTER_VALIDATE_EMAIL)) $erros[] = 'Informe um e-mail de acesso válido.';
+            if ($nova && $senha === '') $erros[] = 'Defina uma senha para o cliente.';
+            if ($senha !== '' && mb_strlen($senha) < 8) $erros[] = 'A senha do cliente precisa ter pelo menos 8 caracteres.';
+        } else { // pin
+            $temPin = !$nova && !empty($atual['pin']);
+            if (!$temPin && (strlen($pin) < 4 || strlen($pin) > 8)) $erros[] = 'Defina um PIN de 4 a 8 dígitos para o cliente.';
+            if ($pin !== '' && (strlen($pin) < 4 || strlen($pin) > 8)) $erros[] = 'O PIN deve ter de 4 a 8 dígitos.';
+        }
         if ($d['palestra_id'] !== '' && !palestra_por_id($db, $d['palestra_id'])) $d['palestra_id'] = '';
         if ($d['palestra_id'] === '' && $d['titulo_personalizado'] === '') $erros[] = 'Escolha a palestra ou escreva um título.';
         // Validade: por padrão, o dia do evento. Se a data mudou e a validade acompanhava a data, acompanha de novo.
@@ -387,22 +395,28 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             flash('erro', implode('<br>', array_map('h', $erros)));
             header('Location: ?p=area' . ($nova ? '' : '&id=' . rawurlencode($id))); exit;
         }
-        base_alterar(function (&$db) use ($nova, $novoId, $d, $senha, $logo) {
+        base_alterar(function (&$db) use ($nova, $novoId, $d, $senha, $pin, $logo) {
             if ($nova) {
                 $db['areas'][] = array_merge($d, [
-                    'id' => $novoId, 'senha' => password_hash($senha, PASSWORD_DEFAULT), 'versao_acesso' => 1,
+                    'id' => $novoId, 'versao_acesso' => 1,
+                    'senha' => $senha !== '' ? password_hash($senha, PASSWORD_DEFAULT) : '',
+                    'pin' => $pin !== '' ? password_hash($pin, PASSWORD_DEFAULT) : '',
+                    'acesso_token' => novo_id(16),
                     'logo' => $logo, 'arquivos' => [], 'acessos' => [], 'criado_em' => agora()->format(DATE_ATOM),
                 ]);
                 return;
             }
             foreach ($db['areas'] as &$a) if ($a['id'] === $novoId) {
                 $a = array_merge($a, $d);
+                if (empty($a['acesso_token'])) $a['acesso_token'] = novo_id(16);
                 if ($senha !== '') { $a['senha'] = password_hash($senha, PASSWORD_DEFAULT); $a['versao_acesso'] = ($a['versao_acesso'] ?? 1) + 1; }
+                if ($pin !== '') { $a['pin'] = password_hash($pin, PASSWORD_DEFAULT); $a['versao_acesso'] = ($a['versao_acesso'] ?? 1) + 1; }
                 if ($logo) $a['logo'] = $logo;
                 $a['alterado_em'] = agora()->format(DATE_ATOM);
             }
         });
         if ($senha !== '') $_SESSION['senha_mostrar'][$novoId] = $senha;
+        if ($pin !== '') $_SESSION['pin_area_mostrar'][$novoId] = $pin;
         flash('ok', $nova ? 'Área criada. Agora envie os arquivos.' : 'Alterações salvas.');
         voltar_area($novoId, $nova ? '#arquivos' : '');
     }
@@ -654,6 +668,9 @@ if ($p === 'area') {
     unset($_SESSION['form_area']);
     $senhaMostrar = $a ? ($_SESSION['senha_mostrar'][$a['id']] ?? '') : '';
     if ($a) unset($_SESSION['senha_mostrar'][$a['id']]);
+    $pinAreaMostrar = $a ? ($_SESSION['pin_area_mostrar'][$a['id']] ?? '') : '';
+    if ($a) unset($_SESSION['pin_area_mostrar'][$a['id']]);
+    $acessoAtual = modo_acesso($v);
     $temPersonalizado = ($v['titulo_personalizado'] ?? '') !== '' || ($v['tipo_personalizado'] ?? '') !== '';
 
     topo($nova ? 'Nova área' : $a['evento'], ['classe' => 'admin', 'nav' => $nav]);
@@ -675,9 +692,16 @@ if ($p === 'area') {
 
     <?php if (!$nova): $st = status_area($a); $fim = fim_do_acesso($a);
       $tituloArea = titulo_da_area($db, $a);
-      $texto = "Olá!\n\nOs materiais do evento {$a['evento']} já estão disponíveis para download.\n\n"
-        . "Acesse: " . url_absoluta('') . "\nE-mail: {$a['email']}\nSenha: " . ($senhaMostrar !== '' ? $senhaMostrar : '[a senha que você definiu]')
-        . "\n\nNo acesso, enviaremos um código de verificação para este e-mail. A área fica disponível até 23h59 de " . $fim->format('d/m/Y') . ".\n\nAbraço,\nMarcus Lemos"; ?>
+      $modoA = modo_acesso($a);
+      if ($modoA === 'login') {
+        $texto = "Olá!\n\nOs materiais do evento {$a['evento']} já estão disponíveis para download.\n\n"
+          . "Acesse: " . url_absoluta('') . "\nE-mail: {$a['email']}\nSenha: " . ($senhaMostrar !== '' ? $senhaMostrar : '[a senha que você definiu]')
+          . "\n\nNo acesso, enviaremos um código de verificação para este e-mail. A área fica disponível até 23h59 de " . $fim->format('d/m/Y') . ".\n\nAbraço,\nMarcus Lemos";
+      } else {
+        $texto = "Olá!\n\nOs materiais do evento {$a['evento']} já estão disponíveis para download.\n\n"
+          . "Acesse: " . area_link_cliente($a) . "\nPIN: " . ($pinAreaMostrar !== '' ? $pinAreaMostrar : '[o PIN que você definiu]')
+          . "\n\nÉ só abrir o link e digitar o PIN. A área fica disponível até 23h59 de " . $fim->format('d/m/Y') . ".\n\nAbraço,\nMarcus Lemos";
+      } ?>
     <section class="adm-bloco"><div class="w adm-status">
       <div class="status-box <?= h($st[0]) ?>">
         <span class="chip <?= h($st[0]) ?>"><?= h($st[1]) ?></span>
@@ -699,7 +723,18 @@ if ($p === 'area') {
       </div>
       <div class="convite">
         <h2>Mensagem para o cliente</h2>
-        <?php if ($senhaMostrar !== ''): ?><p class="aviso-box ok">A senha aparece aqui só agora. Copie a mensagem antes de sair desta página.</p><?php endif; ?>
+        <?php if ($modoA === 'login'): ?>
+          <p class="opc">Acesso por <b>e-mail + senha</b> com código de verificação (2 fatores).</p>
+          <?php if ($senhaMostrar !== ''): ?><p class="aviso-box ok">A senha aparece aqui só agora. Copie a mensagem antes de sair desta página.</p><?php endif; ?>
+        <?php else: ?>
+          <p class="opc">Acesso por <b>link + PIN</b>. O cliente abre o link e digita o PIN.</p>
+          <?php if ($pinAreaMostrar !== ''): ?><p class="aviso-box ok">O PIN aparece aqui só agora. Copie a mensagem antes de sair desta página.</p>
+          <?php else: ?><p class="opc">O PIN foi definido por você e não volta a aparecer. Se esqueceu, defina um novo em <i>Dados da área</i>.</p><?php endif; ?>
+          <div class="link-copia">
+            <input class="campo" readonly value="<?= h(area_link_cliente($a)) ?>" onclick="this.select()">
+            <button type="button" class="btn" data-copiar="<?= h(area_link_cliente($a)) ?>">Copiar link</button>
+          </div>
+        <?php endif; ?>
         <pre id="convite"><?= h($texto) ?></pre>
         <div class="row"><button type="button" class="btn escuro" data-copiar-de="convite">Copiar mensagem</button></div>
       </div>
@@ -868,15 +903,35 @@ if ($p === 'area') {
           <label for="mensagem">Recado para o cliente <span class="opc">opcional, aparece acima dos arquivos</span></label>
           <textarea class="campo" id="mensagem" name="mensagem" rows="3"><?= h($v['mensagem'] ?? '') ?></textarea>
         </fieldset>
-        <fieldset>
+        <fieldset data-acesso-grupo>
           <legend>Acesso do cliente</legend>
-          <label for="email">E-mail de acesso <span class="opc">recebe o código de verificação</span></label>
-          <input class="campo" id="email" name="email" type="email" required value="<?= h($v['email'] ?? '') ?>">
-          <label for="senha"><?= $nova ? 'Senha' : 'Nova senha' ?> <span class="opc"><?= $nova ? 'mínimo 8 caracteres' : 'deixe em branco para manter a atual' ?></span></label>
-          <div class="senha-wrap">
-            <input class="campo" id="senha" name="senha" type="text" autocomplete="new-password" minlength="8" <?= $nova ? 'required' : '' ?>>
-            <button type="button" class="ver-senha" data-gerar="senha">Gerar</button>
+          <p class="opc">Como o cliente vai entrar na área. O padrão é <b>link + PIN</b> (mais simples para quem recebe).</p>
+          <div class="escolha-acesso">
+            <label class="radio-cartao"><input type="radio" name="acesso" value="pin" <?= $acessoAtual !== 'login' ? 'checked' : '' ?> data-acesso-radio>
+              <span><b>Link + PIN</b> <span class="opc">recomendado</span><br><span class="opc">O cliente abre um link e digita um PIN de 4 a 8 dígitos. Sem criar conta.</span></span></label>
+            <label class="radio-cartao"><input type="radio" name="acesso" value="login" <?= $acessoAtual === 'login' ? 'checked' : '' ?> data-acesso-radio>
+              <span><b>E-mail + senha + código (2 fatores)</b><br><span class="opc">O cliente entra com e-mail e senha e confirma com um código enviado ao e-mail.</span></span></label>
           </div>
+
+          <div data-acesso-campos="pin"<?= $acessoAtual === 'login' ? ' hidden' : '' ?>>
+            <label for="acesso-pin">PIN de acesso <span class="opc"><?= (!$nova && !empty($a['pin'])) ? '4 a 8 dígitos · deixe em branco para manter o atual' : '4 a 8 dígitos' ?></span></label>
+            <div class="senha-wrap">
+              <input class="campo" id="acesso-pin" name="pin" inputmode="numeric" pattern="[0-9]{4,8}" maxlength="8" autocomplete="off">
+              <button type="button" class="ver-senha" data-gerar-pin="acesso-pin">Gerar</button>
+            </div>
+            <p class="opc">Anote o PIN: por segurança ele aparece só na mensagem logo após ser definido.</p>
+          </div>
+
+          <div data-acesso-campos="login"<?= $acessoAtual !== 'login' ? ' hidden' : '' ?>>
+            <label for="email">E-mail de acesso <span class="opc">recebe o código de verificação</span></label>
+            <input class="campo" id="email" name="email" type="email" value="<?= h($v['email'] ?? '') ?>">
+            <label for="senha"><?= $nova ? 'Senha' : 'Nova senha' ?> <span class="opc"><?= $nova ? 'mínimo 8 caracteres' : 'deixe em branco para manter a atual' ?></span></label>
+            <div class="senha-wrap">
+              <input class="campo" id="senha" name="senha" type="text" autocomplete="new-password" minlength="8">
+              <button type="button" class="ver-senha" data-gerar="senha">Gerar</button>
+            </div>
+          </div>
+
           <div class="duas">
             <div><label for="expira">Acesso válido até <span class="opc">23h59 deste dia</span></label>
             <input class="campo" id="expira" name="expira" type="date" value="<?= h($v['expira'] ?? '') ?>" placeholder="dia do evento"></div>

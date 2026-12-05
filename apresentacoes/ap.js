@@ -32,6 +32,21 @@
     });
   });
 
+  // Alternar campos pelo modo de acesso (PIN x e-mail+senha)
+  (function () {
+    var radios = document.querySelectorAll('[data-acesso-radio]');
+    if (!radios.length) return;
+    function aplicar() {
+      var modo = 'pin';
+      radios.forEach(function (r) { if (r.checked) modo = r.value; });
+      document.querySelectorAll('[data-acesso-campos]').forEach(function (bloco) {
+        bloco.hidden = bloco.dataset.acessoCampos !== modo;
+      });
+    }
+    radios.forEach(function (r) { r.addEventListener('change', aplicar); });
+    aplicar();
+  })();
+
   // Código: só números
   document.querySelectorAll('.campo.codigo').forEach(function (i) {
     i.addEventListener('input', function () { i.value = i.value.replace(/\D/g, '').slice(0, 6); });
