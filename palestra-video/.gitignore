@@ -1,0 +1,14 @@
+node_modules
+dist
+.DS_Store
+.env
+
+# Ignore the output video from Git but not videos you import into src/.
+out
+
+# Mídia pesada da palestra (não versionar)
+public/speaker.*
+public/videos/*
+!public/videos/.gitkeep
+public/slides/*
+!public/slides/.gitkeep

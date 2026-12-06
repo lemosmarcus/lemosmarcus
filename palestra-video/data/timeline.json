@@ -1,0 +1,17 @@
+{
+  "fps": 30,
+  "width": 1920,
+  "height": 1080,
+  "durationSeconds": 20,
+  "speaker": { "file": "speaker.mp4", "trimFrom": 0 },
+  "tv": { "mode": "overlay", "x": 1180, "y": 90, "width": 680, "bezel": 14 },
+  "slideTransition": { "type": "fade", "seconds": 0.6 },
+  "slides": [
+    { "at": 1, "file": "slide-001.png" },
+    { "at": 6, "file": "slide-002.png", "transition": "slide" },
+    { "at": 10, "file": "slide-003.png" }
+  ],
+  "videos": [
+    { "at": 14, "file": "demo.mp4", "duration": 4 }
+  ]
+}
