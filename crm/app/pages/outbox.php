@@ -14,6 +14,9 @@ if (is_post()) {
         $st = db()->prepare($sql);
         $st->execute([$batch]);
         flash('success', $st->rowCount() . ' envio(s) cancelado(s).');
+    } elseif ($act === 'cancel_followups') {
+        [$n, $m] = outbox_cancel_followups();
+        flash('success', $n . ' follow-up(s) automático(s) cancelado(s)' . ($m ? ' e ' . $m . ' e-mail(s) da fila não vão mais gerar follow-up' : '') . '.');
     } elseif ($act === 'check_replies') {
         $r = check_replies();
         flash('success', 'Verificado: ' . $r['replies'] . ' resposta(s) nova(s)' . ($r['bounces'] ? ' e ' . $r['bounces'] . ' e-mail(s) que voltaram' : '') . '.');
@@ -26,6 +29,10 @@ if (is_post()) {
             outbox_set((int) $o['id'], ['state' => 'canceled']);
             log_activity($o['tab'], $o['row_key'], (int) $o['row_num'], 'scheduled', 'Cancelou o e-mail agendado: ' . $o['subject']);
             flash('success', 'Envio cancelado.');
+        } elseif ($act === 'stop_seq' && in_array($o['state'], ['pending', 'sending'], true)) {
+            outbox_set((int) $o['id'], ['seq' => null]);
+            log_activity($o['tab'], $o['row_key'], (int) $o['row_num'], 'scheduled', 'Removeu os follow-ups automáticos depois de: ' . $o['subject']);
+            flash('success', 'Este e-mail sai normalmente, mas sem follow-ups depois.');
         } elseif ($act === 'now' && $o['state'] === 'pending') {
             outbox_set((int) $o['id'], ['send_at' => date('Y-m-d H:i:s')]);
             flash('success', 'Vai sair no próximo ciclo da fila (em instantes, com esta página aberta).');
@@ -133,6 +140,12 @@ if ($edit && outbox_can_edit($edit) && $edit['state'] === 'pending'):
 </div>
 
 <h2 class="section">Na fila (<?= count($pending) ?>)</h2>
+<?php $fupN = count(array_filter($pending, fn($o) => $o['mode'] === 'sequence' && $o['state'] === 'pending'));
+      $seqN = count(array_filter($pending, fn($o) => $o['mode'] !== 'sequence' && !empty($o['seq']))); ?>
+<?php if ($fupN || $seqN): ?>
+  <form method="post" class="inline" data-confirm="Cancelar todos os follow-ups automáticos por e-mail? <?= $fupN ?> follow-up(s) na fila serão cancelados<?= $seqN ? ' e ' . $seqN . ' e-mail(s) agendados sairão sem follow-up depois' : '' ?>. Os demais e-mails agendados continuam."><?= csrf_field() ?><input type="hidden" name="action" value="cancel_followups">
+    <button class="btn btn-sm btn-danger" type="submit">Cancelar todos os follow-ups automáticos (<?= $fupN + $seqN ?>)</button></form>
+<?php endif; ?>
 <?php foreach ($batches as $b => $n): if ($n < 2) continue; ?>
   <form method="post" class="inline" data-confirm="Cancelar os <?= $n ?> envios deste lote que ainda não saíram?"><?= csrf_field() ?><input type="hidden" name="action" value="cancel_batch"><input type="hidden" name="batch" value="<?= e($b) ?>">
     <button class="btn btn-sm" type="submit">Cancelar lote <?= e(str_starts_with($b, 'auto-') ? 'automático de ' . date('d/m H:i', strtotime(substr($b, 5, 4) . '-' . substr($b, 9, 2) . '-' . substr($b, 11, 2) . ' ' . substr($b, 13, 2) . ':' . substr($b, 15, 2))) : '') ?> (<?= $n ?>)</button></form>
@@ -156,7 +169,8 @@ if ($edit && outbox_can_edit($edit) && $edit['state'] === 'pending'):
     <form method="post" class="ob-actions"><?= csrf_field() ?><input type="hidden" name="id" value="<?= (int) $o['id'] ?>">
       <a class="btn btn-sm" href="<?= e(url('outbox', ['edit' => $o['id']])) ?>">Editar</a>
       <?php if (!$late): ?><button class="btn btn-sm" name="action" value="now">Enviar já</button><?php endif; ?>
-      <button class="btn btn-sm btn-danger" name="action" value="cancel" data-confirm="Cancelar este envio?">Cancelar</button>
+      <?php if (!empty($o['seq'])): ?><button class="btn btn-sm" name="action" value="stop_seq" data-confirm="Manter este e-mail, mas sem os follow-ups automáticos depois?">Sem follow-up depois</button><?php endif; ?>
+      <button class="btn btn-sm btn-danger" name="action" value="cancel" data-confirm="<?= $o['mode'] === 'sequence' ? 'Cancelar este follow-up automático?' : 'Cancelar este envio?' ?>"><?= $o['mode'] === 'sequence' ? 'Cancelar follow-up' : 'Cancelar' ?></button>
     </form>
     <?php endif; ?>
   </div>

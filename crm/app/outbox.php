@@ -312,6 +312,38 @@ function sequence_next(array $lead, array $seq, array $attIds = []): void
         . date('d/m/Y H:i', $when) . ', se não houver resposta');
 }
 
+/**
+ * Cancela follow-ups automáticos (modo "sequence") ainda na fila e tira a
+ * sequência dos e-mails pendentes, para que nenhum follow-up novo seja criado.
+ * Com $lead, só os desse lead. Retorna [cancelados, sequências removidas].
+ */
+function outbox_cancel_followups(?array $lead = null): array
+{
+    $w = '';
+    $args = [];
+    if ($lead) {
+        $w .= ' AND tab = ? AND row_key = ?';
+        $args = [$lead['tab'], $lead['key']];
+    }
+    if (!is_admin()) {
+        $w .= ' AND user_id = ' . (int) current_user()['id'];
+    }
+    $st = db()->prepare("UPDATE outbox SET state = 'canceled', error = 'Follow-up cancelado manualmente.' WHERE state = 'pending' AND mode = 'sequence'$w");
+    $st->execute($args);
+    $n = $st->rowCount();
+    $st = db()->prepare("UPDATE outbox SET seq = NULL WHERE state IN ('pending', 'sending') AND seq IS NOT NULL AND seq <> ''$w");
+    $st->execute($args);
+    return [$n, $st->rowCount()];
+}
+
+/** E-mails na fila de um lead. */
+function outbox_for_lead(array $lead): array
+{
+    $st = db()->prepare("SELECT * FROM outbox WHERE tab = ? AND row_key = ? AND state IN ('pending', 'sending') ORDER BY send_at, id");
+    $st->execute([$lead['tab'], $lead['key']]);
+    return $st->fetchAll();
+}
+
 /** Horários de envio de um lote: começa em $start e espaça pelo intervalo, com variação de ±25%. */
 function outbox_schedule_times(int $start, int $n): array
 {

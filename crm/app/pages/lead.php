@@ -65,6 +65,25 @@ if (is_post()) {
             log_activity($tab, $lead['key'], $lead['row'], 'reminder', 'Agendou follow-up para ' . date('d/m/Y H:i', $ts) . ($note !== '' ? ': ' . $note : ''));
             flash('success', 'Follow-up agendado para ' . format_due(date('Y-m-d H:i', $ts)) . '. O aviso chega por e-mail nesse horário.');
         }
+    } elseif (in_array($action, ['ob_cancel', 'ob_stop_seq'], true)) {
+        $o = outbox_get((int) ($_POST['id'] ?? 0));
+        if ($o && outbox_can_edit($o) && $o['tab'] === $tab && $o['row_key'] === $lead['key'] && in_array($o['state'], ['pending', 'sending'], true)) {
+            if ($action === 'ob_cancel' && $o['state'] === 'pending') {
+                outbox_set((int) $o['id'], ['state' => 'canceled']);
+                log_activity($tab, $lead['key'], $lead['row'], 'scheduled', ($o['mode'] === 'sequence' ? 'Cancelou o follow-up automático: ' : 'Cancelou o e-mail agendado: ') . $o['subject']);
+                flash('success', $o['mode'] === 'sequence' ? 'Follow-up automático cancelado.' : 'Envio cancelado.');
+            } elseif ($action === 'ob_stop_seq') {
+                outbox_set((int) $o['id'], ['seq' => null]);
+                log_activity($tab, $lead['key'], $lead['row'], 'scheduled', 'Removeu os follow-ups automáticos depois de: ' . $o['subject']);
+                flash('success', 'Este e-mail sai normalmente, mas sem follow-ups depois.');
+            }
+        }
+    } elseif ($action === 'ob_cancel_all') {
+        [$n, $m] = outbox_cancel_followups($lead);
+        if ($n || $m) {
+            log_activity($tab, $lead['key'], $lead['row'], 'scheduled', 'Cancelou os follow-ups automáticos deste lead');
+        }
+        flash('success', $n + $m ? 'Follow-ups automáticos deste lead cancelados.' : 'Não havia follow-up automático na fila.');
     } elseif (in_array($action, ['remind_done', 'remind_undo', 'remind_delete'], true)) {
         $r = reminder_get((int) ($_POST['id'] ?? 0));
         if ($r && reminder_can_edit($r)) {
@@ -147,6 +166,28 @@ layout_start($lead['title'], ['active' => 'board', 'tab' => $tab]);
       </div>
     <?php else: ?>
       <p class="small muted">Sem telefone reconhecido.</p>
+    <?php endif; ?>
+
+    <?php $obItems = outbox_for_lead($lead); if ($obItems): ?>
+    <div class="remind-box" id="fila">
+      <h3>E-mails na fila</h3>
+      <?php foreach ($obItems as $o): ?>
+        <div class="remind-item">
+          <div><b><?= ['auto' => '⚡', 'sequence' => '🔁 Follow-up', 'scheduled' => '🕒'][$o['mode']] ?? '' ?> <?= e(date('d/m H:i', strtotime((string) $o['send_at']))) ?></b> · <?= e($o['subject']) ?>
+            <?php if (!empty($o['seq'])): $nx = json_decode((string) $o['seq'], true) ?: []; ?><span class="small muted"> · depois: <?= count($nx) ?> follow-up(s) automático(s)</span><?php endif; ?>
+            <?php if ($o['mode'] === 'sequence'): ?><span class="small muted"> · sai só se não houver resposta</span><?php endif; ?></div>
+          <?php if (outbox_can_edit($o)): ?>
+          <form method="post" class="row-actions"><?= csrf_field() ?><input type="hidden" name="id" value="<?= (int) $o['id'] ?>">
+            <?php if (!empty($o['seq'])): ?><button class="linklike small" name="action" value="ob_stop_seq" data-confirm="Manter este e-mail, mas sem os follow-ups automáticos depois?">Sem follow-up depois</button><?php endif; ?>
+            <?php if ($o['state'] === 'pending'): ?><button class="linklike small danger" name="action" value="ob_cancel" data-confirm="<?= $o['mode'] === 'sequence' ? 'Cancelar este follow-up automático?' : 'Cancelar este envio?' ?>"><?= $o['mode'] === 'sequence' ? 'Cancelar follow-up' : 'Cancelar envio' ?></button><?php endif; ?>
+          </form>
+          <?php endif; ?>
+        </div>
+      <?php endforeach; ?>
+      <?php if (count(array_filter($obItems, fn($o) => $o['mode'] === 'sequence' || !empty($o['seq']))) > 1): ?>
+      <form method="post" class="inline"><?= csrf_field() ?><button class="linklike small danger" name="action" value="ob_cancel_all" data-confirm="Cancelar todos os follow-ups automáticos deste lead?">Cancelar todos os follow-ups deste lead</button></form>
+      <?php endif; ?>
+    </div>
     <?php endif; ?>
 
     <div class="remind-box" id="followup">
