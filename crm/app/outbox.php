@@ -644,11 +644,8 @@ function outbox_state_label(string $s): string
 function sequence_fields(?array $tpl): string
 {
     $tpls = templates('email');
-    $byCode = [];
-    foreach ($tpls as $t) {
-        $byCode[(string) $t['code']] = (int) $t['id'];
-    }
-    $first = $tpl && preg_match('/^(A|A-AG|B|G)$/i', (string) $tpl['code']) && isset($byCode['C']) ? $byCode['C'] : 0;
+    // Sem follow-up pré-selecionado: a sequência só existe se o usuário escolher um modelo.
+    $first = 0;
     $sel = function (int $i, int $chosen) use ($tpls): string {
         $h = '<select name="seq[' . $i . '][tpl]" data-seq-tpl="' . $i . '"><option value="">(nenhum)</option>';
         foreach ($tpls as $t) {
@@ -657,9 +654,9 @@ function sequence_fields(?array $tpl): string
         }
         return $h . '</select>';
     };
-    return '<fieldset class="seq"><legend>Se não responder (sequência automática)</legend>'
+    return '<fieldset class="seq"><legend>Se não responder (sequência automática, opcional)</legend>'
         . '<div class="seq-step"><span>Enviar</span>' . $sel(0, $first) . '<span>depois de</span><input type="number" min="1" max="60" name="seq[0][days]" data-seq-days="0" value="8"><span>dias</span></div>'
         . '<div class="seq-step"><span>Depois,</span>' . $sel(1, 0) . '<span>mais</span><input type="number" min="1" max="60" name="seq[1][days]" data-seq-days="1" value="10"><span>dias depois</span></div>'
-        . '<p class="small muted">O próximo e-mail entra na fila já montado pelas regras (sem os [colchetes]) e sai na mesma conversa, se o modelo for de responder na conversa. Se a pessoa responder, ou o e-mail voltar, a sequência para sozinha. Vale para “Enviar” e “Agendar”, não para rascunhos.</p>'
+        . '<p class="small muted">O próximo e-mail entra na fila já montado pelas regras (sem os [colchetes]) e sai na mesma conversa, se o modelo for de responder na conversa. Se a pessoa responder, ou o e-mail voltar, a sequência para sozinha. Vale para “Enviar” e “Agendar”, não para rascunhos. Deixe em “(nenhum)” para não programar follow-up.</p>'
         . '</fieldset>';
 }
